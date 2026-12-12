@@ -11,18 +11,28 @@ class Base(DeclarativeBase):
     pass
 
 
-connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+def _normalize_db_url(raw_url: str) -> str:
+    url = (raw_url or "").strip()
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://") :]
+    return url
+
+
+DATABASE_URL = _normalize_db_url(settings.database_url)
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
+connect_args = {"check_same_thread": False} if IS_SQLITE else {}
 
 engine = create_engine(
-    settings.database_url,
+    DATABASE_URL,
     connect_args=connect_args,
+    pool_pre_ping=not IS_SQLITE,
     future=True,
 )
 
 
 @event.listens_for(engine, "connect")
 def _set_sqlite_pragmas(dbapi_conn, _connection_record):
-    if settings.database_url.startswith("sqlite"):
+    if IS_SQLITE:
         cursor = dbapi_conn.cursor()
         cursor.execute("PRAGMA journal_mode=WAL;")
         cursor.execute("PRAGMA foreign_keys=ON;")
@@ -39,7 +49,7 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=engine)
     # Lightweight safe column migrations for existing SQLite databases
-    if settings.database_url.startswith("sqlite"):
+    if IS_SQLITE:
         with engine.begin() as conn:
             post_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(posts)")).fetchall()}
             if "verified_in_feed" not in post_cols:

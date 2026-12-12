@@ -27,7 +27,9 @@ import hashlib
 import io
 import json
 import logging
+import os
 import re
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1348,8 +1350,11 @@ async def _run_free_sources_download_job_inner(
 
     try:
         if needs_browser and async_playwright is not None:
+            effective_headless = (not show_browser) or (
+                sys.platform != "win32" and not os.environ.get("DISPLAY")
+            )
             _active_job.log(
-                f"Launching Playwright live browser ({'visible window' if show_browser else 'background'})..."
+                f"Launching Playwright browser ({'headless server' if effective_headless else 'visible window'})..."
             )
             pw = await async_playwright().start()
             launch_args = [
@@ -1357,16 +1362,22 @@ async def _run_free_sources_download_job_inner(
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
             ]
-            try:
+            if sys.platform == "win32":
+                try:
+                    browser = await pw.chromium.launch(
+                        channel="msedge",
+                        headless=effective_headless,
+                        args=launch_args,
+                    )
+                except Exception as edge_err:
+                    logger.warning("Edge launch failed (%s), using bundled Chromium", edge_err)
+                    browser = await pw.chromium.launch(
+                        headless=effective_headless,
+                        args=launch_args,
+                    )
+            else:
                 browser = await pw.chromium.launch(
-                    channel="msedge",
-                    headless=not show_browser,
-                    args=launch_args,
-                )
-            except Exception as edge_err:
-                logger.warning("Edge launch failed (%s), using bundled Chromium", edge_err)
-                browser = await pw.chromium.launch(
-                    headless=not show_browser,
+                    headless=effective_headless,
                     args=launch_args,
                 )
             ctx = await browser.new_context(

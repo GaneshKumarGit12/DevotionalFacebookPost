@@ -43,7 +43,9 @@ STEALTH_SCRIPT = """
 
 
 def kill_stale_session_processes(data_dir: Path) -> None:
-    """Terminates any orphaned Edge/Chromium holding a lock on this automation profile."""
+    """Terminates any orphaned Edge/Chromium holding a lock on this automation profile (Windows)."""
+    if sys.platform != "win32":
+        return
     try:
         folder_token = re.sub(r"[^A-Za-z0-9_.-]", "", data_dir.name)
         if len(folder_token) < 4:
@@ -499,31 +501,45 @@ async def _publish_via_edge_browser_impl(
 
     pw = await async_playwright().start()
     ctx: BrowserContext | None = None
+    is_headless_env = sys.platform != "win32" and not os.environ.get("DISPLAY")
+    ctx_viewport = {"width": 1366, "height": 900} if is_headless_env else None
     try:
         launch_args = [
-            "--start-maximized",
             "--disable-blink-features=AutomationControlled",
             "--no-sandbox",
             "--disable-dev-shm-usage",
             "--disable-infobars",
         ]
-        try:
+        if not is_headless_env:
+            launch_args.insert(0, "--start-maximized")
+
+        if sys.platform == "win32":
+            try:
+                ctx = await pw.chromium.launch_persistent_context(
+                    user_data_dir=str(data_dir),
+                    channel="msedge",
+                    headless=False,
+                    viewport=None,
+                    slow_mo=65,
+                    ignore_default_args=["--enable-automation"],
+                    args=launch_args,
+                )
+            except Exception as edge_err:
+                logger.warning("Edge launch failed (%s), falling back to bundled Chromium", edge_err)
+                ctx = await pw.chromium.launch_persistent_context(
+                    user_data_dir=str(data_dir / "chromium_fallback"),
+                    headless=False,
+                    viewport=None,
+                    slow_mo=65,
+                    ignore_default_args=["--enable-automation"],
+                    args=launch_args,
+                )
+        else:
             ctx = await pw.chromium.launch_persistent_context(
-                user_data_dir=str(data_dir),
-                channel="msedge",
-                headless=False,
-                viewport=None,
-                slow_mo=65,
-                ignore_default_args=["--enable-automation"],
-                args=launch_args,
-            )
-        except Exception as edge_err:
-            logger.warning("Edge launch failed (%s), falling back to bundled Chromium", edge_err)
-            ctx = await pw.chromium.launch_persistent_context(
-                user_data_dir=str(data_dir / "chromium_fallback"),
-                headless=False,
-                viewport=None,
-                slow_mo=65,
+                user_data_dir=str(data_dir / "chromium_linux"),
+                headless=is_headless_env,
+                viewport=ctx_viewport,
+                slow_mo=50,
                 ignore_default_args=["--enable-automation"],
                 args=launch_args,
             )

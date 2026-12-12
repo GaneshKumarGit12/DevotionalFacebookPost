@@ -1,0 +1,33 @@
+# Render Blueprint — Devotional Post Studio (Full-Stack FastAPI + React UI)
+# Deploy via Render Dashboard -> Web Services -> Connect GaneshKumarGit12/DevotionalFacebookPost (Docker)
+# or Blueprints -> New Blueprint Instance.
+# All private keys/tokens are entered securely in Render's Environment Variables UI (never committed).
+
+services:
+  - type: web
+    name: devotional-facebook-post
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: EPHEMERAL_MEDIA_CLEANUP
+        value: "true"
+      - key: FB_GRAPH_VERSION
+        value: "v21.0"
+      - key: CORS_ALLOWED_ORIGINS
+        value: "https://ganeshkumargit12.github.io,http://localhost:5173,http://127.0.0.1:5173"
+      - key: FERNET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FB_DEFAULT_PAGE_NAME
+        sync: false
+      - key: FB_DEFAULT_PAGE_URL
+        sync: false

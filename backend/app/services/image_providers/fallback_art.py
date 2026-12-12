@@ -40,6 +40,17 @@ def _find_font(size: int, bold: bool = False, prefer_indic: bool = False) -> Ima
     for name, idx in names:
         candidates.append((win_fonts / name, idx))
 
+    # Linux / Docker (Render) Noto Indic & DejaVu font fallbacks
+    linux_fonts = [
+        Path("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSerifDevanagari-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSerifDevanagari-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSansTelugu-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    ]
+    for lf in linux_fonts:
+        candidates.append((lf, 0))
+
     for path, idx in candidates:
         if path.exists():
             try:
