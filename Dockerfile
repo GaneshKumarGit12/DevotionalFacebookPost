@@ -8,8 +8,8 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: Python 3.12 FastAPI + Playwright Chromium + Indic Noto Fonts
-FROM python:3.12-slim AS runtime
+# Stage 2: Python 3.12 (Debian Bookworm) FastAPI + Playwright Chromium + Indic Noto Fonts
+FROM python:3.12-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -17,8 +17,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install Indic & Unicode fonts (Devanagari, Telugu, Tamil, Latin) + minimal system libraries
+# Install libatomic1 (required by Playwright's bundled Node driver), OpenCV/ONNX runtime libs,
+# and Indic/Unicode fonts (Devanagari, Telugu, Tamil, Latin)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    libatomic1 \
+    libglib2.0-0 \
+    libgomp1 \
+    libgl1 \
     fonts-noto-core \
     fonts-dejavu-core \
     ca-certificates \
