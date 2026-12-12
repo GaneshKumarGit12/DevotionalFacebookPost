@@ -837,6 +837,34 @@ def reconcile_posted_history_and_ledger(db: Session) -> dict[str, int]:
                 seen_pending_refs.add(_norm_ref_path(src_path))
     db.commit()
 
+    # 5. Release orphaned never-posted ledger rows whose generation failed or whose scheduled post was deleted
+    #    (strictly NEVER touches status == 'posted' rows!)
+    orphaned_ledger = (
+        db.query(ContentLedger)
+        .filter(ContentLedger.status.in_(["approved", "queued"]))
+        .all()
+    )
+    released_orphans = 0
+    for led in orphaned_ledger:
+        gen = db.get(Generation, led.generation_id)
+        if gen is None or gen.status == "failed":
+            led.status = "cancelled"
+            released_orphans += 1
+            continue
+        if gen.status == "scheduled":
+            has_active_post = (
+                db.query(Post)
+                .filter(Post.generation_id == gen.id, Post.status == "scheduled")
+                .first()
+                is not None
+            )
+            if not has_active_post:
+                gen.status = "draft"
+                led.status = "cancelled"
+                released_orphans += 1
+    if released_orphans:
+        db.commit()
+
     return {
         "backfilled_posted": backfilled_posted,
         "freed_cancelled_ledger": freed_cancelled_ledger,

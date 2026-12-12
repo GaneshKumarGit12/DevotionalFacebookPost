@@ -1303,36 +1303,6 @@ async def _run_free_sources_download_job_inner(
 ) -> dict[str, Any]:
     global _active_job
 
-    # Strict single-flight guard: NEVER allow two download jobs to run concurrently on 512 MB RAM!
-    if _download_lock.locked():
-        return _active_job.to_dict()
-
-    async with _download_lock:
-        return await _run_free_sources_download_job_locked(
-            sources=sources,
-            use_live_browser=use_live_browser,
-            show_browser=show_browser,
-            target_format=target_format,
-            images_per_deity=images_per_deity,
-            only_missing=only_missing,
-            deity_ids=deity_ids,
-            save_dir=save_dir,
-        )
-
-
-async def _run_free_sources_download_job_locked(
-    *,
-    sources: list[str] | None = None,
-    use_live_browser: bool = True,
-    show_browser: bool = True,
-    target_format: str = "1080x1350",
-    images_per_deity: int = 2,
-    only_missing: bool = True,
-    deity_ids: list[str] | None = None,
-    save_dir: Path | None = None,
-) -> dict[str, Any]:
-    global _active_job
-
     selected_sources = [s for s in (sources or DEFAULT_SOURCES) if s in FREE_SOURCE_CATALOG]
     if not selected_sources:
         selected_sources = list(DEFAULT_SOURCES)
@@ -1391,14 +1361,14 @@ async def _run_free_sources_download_job_locked(
         )
     )
     if settings.low_memory_mode:
-        # Zero-Chromium HTTP mode for 512 MB cloud servers (Render): ensure HTTP-capable sources
-        # (Unsplash JSON API & Wikimedia Commons API) are always included without launching Chromium.
-        http_sources = [s for s in ("unsplash", "wikimedia") if s in FREE_SOURCE_CATALOG]
+        # Zero-Chromium HTTP mode for 512 MB cloud servers (Render): prioritize Wikimedia Commons
+        # (Public Domain / CC-BY museum-grade Indian devotional art) + Unsplash JSON without Chromium.
+        http_sources = [s for s in ("wikimedia", "unsplash") if s in FREE_SOURCE_CATALOG]
         selected_sources = list(dict.fromkeys([*http_sources, *selected_sources]))
         _active_job.sources = selected_sources
         _active_job.use_live_browser = False
         _active_job.log(
-            "Low-memory cloud mode active (Render 512 MB): using zero-Chromium HTTP fetch (Unsplash + Wikimedia)."
+            "Low-memory cloud mode active (Render 512 MB): using zero-Chromium HTTP fetch (Wikimedia Commons + Unsplash)."
         )
 
     try:
@@ -1843,7 +1813,7 @@ def start_smart_prefetch_latest(
         needing = [s[1] for s in DEITY_FREE_SPECS[:max_d]]
 
     prefetch_sources = (
-        ["unsplash", "wikimedia"] if settings.low_memory_mode else list(DEFAULT_SOURCES)
+        ["wikimedia", "unsplash"] if settings.low_memory_mode else list(DEFAULT_SOURCES)
     )
     return start_background_download(
         sources=prefetch_sources,

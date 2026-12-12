@@ -1412,7 +1412,7 @@ async def _auto_cycle_worker() -> None:
 
                         dl_max = 4 if _cfg.low_memory_mode else 14
                         dl_per = 1 if _cfg.low_memory_mode else 2
-                        dl_sources = ["unsplash", "wikimedia"] if _cfg.low_memory_mode else list(DEFAULT_SOURCES)
+                        dl_sources = ["wikimedia", "unsplash"] if _cfg.low_memory_mode else list(DEFAULT_SOURCES)
                         needing = find_deities_needing_fresh_images(max_deities=dl_max)
                         await run_free_sources_download_job(
                             sources=dl_sources,
@@ -1447,6 +1447,17 @@ async def _auto_cycle_worker() -> None:
                             break
                         continue
 
+                    # Always resolve a valid existing Facebook Page (in case user replaced the default page!)
+                    target_page = db.get(FbPage, _auto_cycle.page_id)
+                    if target_page is None:
+                        target_page = (
+                            db.query(FbPage)
+                            .order_by(FbPage.is_default.desc(), FbPage.id.desc())
+                            .first()
+                        )
+                        if target_page is not None:
+                            _auto_cycle.page_id = target_page.id
+                            _save_auto_cycle_state()
                     approve_and_schedule_generations(
                         db,
                         generation_ids=gen_ids,
@@ -1723,6 +1734,15 @@ def update_auto_cycle_settings(
             f"window_guard={_auto_cycle.respect_ist_window}, auto_regen={_auto_cycle.auto_regenerate}"
         )
     return get_scheduler_live_state()
+
+
+def sync_auto_cycle_default_page(page_id: int) -> None:
+    """Updates Auto-Cycle's target Facebook Page ID whenever the user saves a new default page."""
+    if page_id and _auto_cycle.page_id != page_id:
+        _auto_cycle.page_id = page_id
+        _save_auto_cycle_state()
+        _auto_cycle_wake_event.set()
+        _monitor.log(f"Auto-Cycle synced to newly connected default Facebook Page (id={page_id}).")
 
 
 def stop_auto_cycle() -> dict[str, Any]:

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -20,7 +22,7 @@ from app.schemas import (
     SchedulePostRequest,
 )
 from app.services.caption import generate_caption_and_hashtags
-from app.services.crypto import encrypt_secret
+from app.services.crypto import decrypt_secret, encrypt_secret
 from app.services.dedupe import is_image_already_posted, validate_image_quality
 from app.services.facebook import publish_generation_to_facebook
 from app.services.facebook_browser import is_session_dir_ready, launch_edge_for_manual_login
@@ -85,10 +87,7 @@ def list_fb_pages(db: Session = Depends(get_db)):
 
 
 @router.post("/pages", response_model=FbPageOut)
-def create_fb_page(req: FbPageCreate, db: Session = Depends(get_db)):
-    if req.is_default:
-        db.query(FbPage).update({FbPage.is_default: 0})
-
+async def create_fb_page(req: FbPageCreate, db: Session = Depends(get_db)):
     page_id = (req.page_id or "").strip()
     if not page_id and req.page_url:
         m = re.search(r"id=(\d+)", req.page_url)
@@ -111,6 +110,31 @@ def create_fb_page(req: FbPageCreate, db: Session = Depends(get_db)):
                     "and has no spaces or quotes."
                 ),
             )
+        # Live verify token against Meta Graph API before saving (skipped in pytest)
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            version = settings.fb_graph_version or "v21.0"
+            try:
+                async with httpx.AsyncClient(timeout=12.0) as client:
+                    vr = await client.get(
+                        f"https://graph.facebook.com/{version}/{page_id}",
+                        params={"fields": "id,name", "access_token": raw_token},
+                    )
+                    if vr.status_code >= 400:
+                        detail = vr.text[:260]
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Meta Graph API rejected this Page ID or Access Token ({vr.status_code}): {detail}",
+                        )
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Could not verify token with Meta Graph API: {exc}",
+                ) from exc
+
+    if req.is_default:
+        db.query(FbPage).update({FbPage.is_default: 0})
 
     page = FbPage(
         page_id=page_id,
@@ -124,7 +148,45 @@ def create_fb_page(req: FbPageCreate, db: Session = Depends(get_db)):
     db.add(page)
     db.commit()
     db.refresh(page)
+
+    # Keep active Auto-Cycle pointing at the newly saved default page
+    if page.is_default:
+        try:
+            from app.services.scheduler import sync_auto_cycle_default_page
+
+            sync_auto_cycle_default_page(page.id)
+        except Exception:
+            pass
+
     return _serialize_page(page)
+
+
+@router.post("/pages/{fb_page_db_id}/verify")
+async def verify_fb_page_token(fb_page_db_id: int, db: Session = Depends(get_db)):
+    page = db.get(FbPage, fb_page_db_id)
+    if not page:
+        raise HTTPException(status_code=404, detail="Facebook page not found")
+    if page.method != "graph_api":
+        return {"ok": is_session_dir_ready(page.session_dir), "method": "browser", "page_name": page.page_name}
+    token = decrypt_secret(page.access_token_enc)
+    if not token:
+        return {
+            "ok": False,
+            "error": "Stored token could not be decrypted (check FERNET_KEY in Render Environment Variables).",
+        }
+    version = settings.fb_graph_version or "v21.0"
+    try:
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            r = await client.get(
+                f"https://graph.facebook.com/{version}/{page.page_id}",
+                params={"fields": "id,name", "access_token": token},
+            )
+            if r.status_code >= 400:
+                return {"ok": False, "status_code": r.status_code, "error": r.text[:300]}
+            body = r.json()
+            return {"ok": True, "page_id": body.get("id"), "page_name": body.get("name")}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 @router.delete("/pages/{page_id}")
