@@ -257,6 +257,19 @@ def list_review_queue(db: Session = Depends(get_db)):
 
     for g in pending:
         led = db.query(ContentLedger).filter(ContentLedger.generation_id == g.id).first()
+        # On ephemeral cloud containers (Render), a redeploy wipes local /media/generated files;
+        # auto-clean stale pending_review rows whose image file no longer exists on disk so zero 404 cards show!
+        if g.image_path:
+            fp_check = GENERATED_DIR / Path(g.image_path).name
+            if not fp_check.exists():
+                g.approval_status = "rejected"
+                g.status = "draft"
+                g.compliance_notes = "Excluded: temporary image file cleared after server redeploy"
+                if led and led.status != "posted":
+                    led.status = "cancelled"
+                dirty = True
+                excluded_count += 1
+                continue
         sha = led.image_sha256 if led else ""
         dh = led.image_dhash if led else ""
         ah = led.image_ahash if led else ""

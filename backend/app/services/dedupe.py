@@ -865,6 +865,38 @@ def reconcile_posted_history_and_ledger(db: Session) -> dict[str, int]:
     if released_orphans:
         db.commit()
 
+    # 6. Auto-clean stale pending_review / scheduled rows whose temporary generated file was wiped on redeploy
+    stale_missing = 0
+    for gen in (
+        db.query(Generation)
+        .filter(Generation.approval_status == "pending_review", Generation.image_path != "")
+        .all()
+    ):
+        fp = GENERATED_DIR / Path(gen.image_path).name
+        if not fp.exists():
+            gen.approval_status = "rejected"
+            gen.status = "draft"
+            led = db.query(ContentLedger).filter(ContentLedger.generation_id == gen.id).first()
+            if led and led.status != "posted":
+                led.status = "cancelled"
+            stale_missing += 1
+
+    for post in db.query(Post).filter(Post.status == "scheduled").all():
+        gen = post.generation
+        if gen and gen.image_path:
+            fp = GENERATED_DIR / Path(gen.image_path).name
+            if not fp.exists():
+                post.status = "cancelled"
+                post.error = "Temporary image file cleared after server redeploy"
+                gen.status = "draft"
+                led = db.query(ContentLedger).filter(ContentLedger.generation_id == gen.id).first()
+                if led and led.status != "posted":
+                    led.status = "cancelled"
+                stale_missing += 1
+
+    if stale_missing:
+        db.commit()
+
     return {
         "backfilled_posted": backfilled_posted,
         "freed_cancelled_ledger": freed_cancelled_ledger,

@@ -14,7 +14,7 @@ from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from app.config import GENERATED_DIR
+from app.config import GENERATED_DIR, SCREENSHOTS_DIR
 from app.db import SessionLocal
 from app.models import ContentLedger, Deity, FbPage, Generation, Occasion, Post, Setting
 from app.services.batch_engine import (
@@ -540,19 +540,27 @@ def _serialize_completed_post(db, post: Post, gen: Generation | None, fb_page: F
         except Exception:
             tags = []
     img_name = Path(gen.image_path).name if (gen and gen.image_path) else ""
+    img_exists = bool(img_name and (GENERATED_DIR / img_name).exists())
     proof_name = Path(post.proof_screenshot).name if post.proof_screenshot else ""
+    proof_exists = bool(proof_name and (SCREENSHOTS_DIR / proof_name).exists())
+    fb_post_id = post.fb_post_id or ""
+    direct_post_url = (
+        f"https://www.facebook.com/{fb_post_id}"
+        if fb_post_id and "_" in fb_post_id
+        else (fb_page.page_url if fb_page else "")
+    )
     return {
         "post_id": post.id,
         "generation_id": post.generation_id,
         "deity_id": gen.deity_id if gen else "",
         "deity_name": deity.name if deity else (gen.deity_id if gen else "Hindu Deity"),
         "page_name": fb_page.page_name if fb_page else "Facebook Page",
-        "page_url": fb_page.page_url if fb_page else "",
+        "page_url": direct_post_url,
         "caption": gen.caption if gen else "",
         "hashtags": tags,
-        "image_url": f"/media/generated/{img_name}" if img_name else "",
-        "fb_post_id": post.fb_post_id or "",
-        "proof_screenshot_url": f"/media/screenshots/{proof_name}" if proof_name else "",
+        "image_url": f"/media/generated/{img_name}" if img_exists else "",
+        "fb_post_id": fb_post_id,
+        "proof_screenshot_url": f"/media/screenshots/{proof_name}" if proof_exists else "",
         "verified_in_feed": bool(post.verified_in_feed),
         "verification_note": post.verification_note or "",
         "posted_at_ist": _fmt_ist(post.posted_at),

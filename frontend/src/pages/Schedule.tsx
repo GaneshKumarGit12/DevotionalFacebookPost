@@ -1092,7 +1092,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
             {schedulerLive?.completed_post ? (
               <div className="space-y-2.5 flex-1">
                 <div className="grid grid-cols-2 gap-2">
-                  {schedulerLive.completed_post.image_url && (
+                  {schedulerLive.completed_post.image_url ? (
                     <a
                       href={schedulerLive.completed_post.image_url}
                       target="_blank"
@@ -1109,6 +1109,20 @@ export function SchedulePage({ pages }: SchedulePageProps) {
                         Posted Artwork
                       </span>
                     </a>
+                  ) : (
+                    <div className="col-span-2 rounded-lg border border-emerald-200 bg-gradient-to-r from-[#EFF8FF] via-white to-emerald-50/70 px-3 py-3 flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#0B6BCB]/10 border border-[#B6DAF8] flex items-center justify-center shrink-0">
+                        <span className="text-lg font-mantra font-bold text-[#0B6BCB]">ॐ</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0F2442]">
+                          Published Live on Facebook ✓
+                        </p>
+                        <p className="text-[11px] text-[#4C6785]">
+                          Temporary image auto-cleaned from server storage • Deduplication fingerprint saved in Postgres.
+                        </p>
+                      </div>
+                    </div>
                   )}
                   {schedulerLive.completed_post.proof_screenshot_url && (
                     <a
