@@ -1,0 +1,9 @@
+* text=auto
+
+# Keep shell scripts and Git hooks with LF line endings
+*.sh text eol=lf
+.githooks/* text eol=lf
+
+# Keep Windows batch scripts with CRLF line endings
+*.bat text eol=crlf
+*.cmd text eol=crlf

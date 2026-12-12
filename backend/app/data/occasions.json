@@ -1,0 +1,236 @@
+[
+  {
+    "id": "tuesday_hanuman",
+    "name": "Tuesday Blessings",
+    "tithi_or_date": "Tuesday",
+    "hashtags": ["#TuesdayBlessings", "#TuesdayMotivation", "#Mangalwar"],
+    "greeting": "Good Morning! Happy Tuesday 🙏",
+    "default_deity_id": "hanuman",
+    "sort_order": 1
+  },
+  {
+    "id": "daily_good_morning",
+    "name": "Daily Good Morning",
+    "tithi_or_date": "Daily",
+    "hashtags": ["#GoodMorning", "#MorningBlessings", "#Positivity"],
+    "greeting": "Subhodayam! Good Morning 🌅",
+    "default_deity_id": "krishna",
+    "sort_order": 2
+  },
+  {
+    "id": "monday_shiva",
+    "name": "Monday (Shiva)",
+    "tithi_or_date": "Monday",
+    "hashtags": ["#MondayBlessings", "#Somvar", "#HarHarMahadev"],
+    "greeting": "Good Morning! Happy Monday — Om Namah Shivaya 🔱",
+    "default_deity_id": "shiva",
+    "sort_order": 3
+  },
+  {
+    "id": "wednesday_ganesha",
+    "name": "Wednesday (Ganesha / Vishnu)",
+    "tithi_or_date": "Wednesday",
+    "hashtags": ["#WednesdayWisdom", "#Budhwar", "#GanpatiBappaMorya"],
+    "greeting": "Good Morning! Blessed Wednesday 🙏",
+    "default_deity_id": "ganesha",
+    "sort_order": 4
+  },
+  {
+    "id": "thursday_sai",
+    "name": "Thursday (Guru / Sai / Vishnu)",
+    "tithi_or_date": "Thursday",
+    "hashtags": ["#ThursdayBlessings", "#Guruvar", "#OmSaiRam"],
+    "greeting": "Good Morning! Happy Thursday — Om Sai Ram ✨",
+    "default_deity_id": "shirdi_sai",
+    "sort_order": 5
+  },
+  {
+    "id": "friday_lakshmi",
+    "name": "Friday (Lakshmi / Devi)",
+    "tithi_or_date": "Friday",
+    "hashtags": ["#FridayBlessings", "#Shukravar", "#MahaLakshmi"],
+    "greeting": "Good Morning! Auspicious Friday Blessings 🌸",
+    "default_deity_id": "lakshmi",
+    "sort_order": 6
+  },
+  {
+    "id": "saturday_shani",
+    "name": "Saturday (Shani / Venkateswara)",
+    "tithi_or_date": "Saturday",
+    "hashtags": ["#SaturdayBlessings", "#Shanivar", "#Govinda"],
+    "greeting": "Good Morning! Peaceful Saturday Blessings 🙏",
+    "default_deity_id": "venkateswara",
+    "sort_order": 7
+  },
+  {
+    "id": "sunday_surya",
+    "name": "Sunday (Surya)",
+    "tithi_or_date": "Sunday",
+    "hashtags": ["#SundayBlessings", "#Ravivar", "#SuryaDev"],
+    "greeting": "Good Morning! Radiant Sunday Blessings ☀️",
+    "default_deity_id": "surya",
+    "sort_order": 8
+  },
+  {
+    "id": "ekadashi",
+    "name": "Ekadashi",
+    "tithi_or_date": "Ekadashi Tithi",
+    "hashtags": ["#Ekadashi", "#OmNamoNarayanaya", "#Vaikunta"],
+    "greeting": "Sacred Ekadashi Greetings 🙏",
+    "default_deity_id": "vishnu",
+    "sort_order": 9
+  },
+  {
+    "id": "pradosham",
+    "name": "Pradosham",
+    "tithi_or_date": "Trayodashi",
+    "hashtags": ["#Pradosham", "#HarHarMahadev", "#OmNamahShivaya"],
+    "greeting": "Auspicious Pradosham Blessings 🔱",
+    "default_deity_id": "shiva",
+    "sort_order": 10
+  },
+  {
+    "id": "sankashti_chaturthi",
+    "name": "Sankashti Chaturthi",
+    "tithi_or_date": "Chaturthi",
+    "hashtags": ["#SankashtiChaturthi", "#GanpatiBappaMorya", "#Vighnaharta"],
+    "greeting": "Happy Sankashti Chaturthi 🙏",
+    "default_deity_id": "ganesha",
+    "sort_order": 11
+  },
+  {
+    "id": "purnima",
+    "name": "Purnima",
+    "tithi_or_date": "Full Moon",
+    "hashtags": ["#Purnima", "#FullMoonBlessings", "#SatyanarayanaSwamy"],
+    "greeting": "Peaceful Purnima Greetings 🌕",
+    "default_deity_id": "satyanarayana",
+    "sort_order": 12
+  },
+  {
+    "id": "maha_shivaratri",
+    "name": "Maha Shivaratri",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#MahaShivaratri", "#HarHarMahadev", "#OmNamahShivaya"],
+    "greeting": "Happy Maha Shivaratri! Har Har Mahadev 🔱",
+    "default_deity_id": "shiva",
+    "sort_order": 13
+  },
+  {
+    "id": "ugadi",
+    "name": "Ugadi / Gudi Padwa",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#HappyUgadi", "#UgadiSubhakankshalu", "#NewYearBlessings"],
+    "greeting": "Happy Ugadi! Wishing You a Joyous New Year 🌿",
+    "default_deity_id": "ganesha",
+    "sort_order": 14
+  },
+  {
+    "id": "sri_rama_navami",
+    "name": "Sri Rama Navami",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#SriRamaNavami", "#JaiShriRam", "#SitaRam"],
+    "greeting": "Happy Sri Rama Navami! Jai Shri Ram 🏹",
+    "default_deity_id": "rama",
+    "sort_order": 15
+  },
+  {
+    "id": "hanuman_jayanti",
+    "name": "Hanuman Jayanti",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#HanumanJayanti", "#JaiHanuman", "#Bajrangbali"],
+    "greeting": "Happy Hanuman Jayanti! Jai Bajrangbali 🙏",
+    "default_deity_id": "hanuman",
+    "sort_order": 16
+  },
+  {
+    "id": "krishna_janmashtami",
+    "name": "Krishna Janmashtami",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#Janmashtami", "#JaiShriKrishna", "#HareKrishna"],
+    "greeting": "Happy Krishna Janmashtami! Jai Shri Krishna 🪈",
+    "default_deity_id": "krishna",
+    "sort_order": 17
+  },
+  {
+    "id": "ganesh_chaturthi",
+    "name": "Ganesh Chaturthi / Vinayaka Chavithi",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#GaneshChaturthi", "#VinayakaChavithi", "#GanpatiBappaMorya"],
+    "greeting": "Happy Vinayaka Chavithi! Ganpati Bappa Morya 🐘",
+    "default_deity_id": "ganesha",
+    "sort_order": 18
+  },
+  {
+    "id": "navaratri",
+    "name": "Navaratri / Dasara",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#HappyNavaratri", "#HappyDasara", "#JaiMataDi"],
+    "greeting": "Happy Navaratri & Dasara! Jai Mata Di 🌸",
+    "default_deity_id": "durga",
+    "sort_order": 19
+  },
+  {
+    "id": "diwali",
+    "name": "Diwali / Lakshmi Puja",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#HappyDiwali", "#Deepavali", "#LakshmiPuja"],
+    "greeting": "Happy Diwali! May Goddess Lakshmi Illuminate Your Home 🪔",
+    "default_deity_id": "lakshmi",
+    "sort_order": 20
+  },
+  {
+    "id": "karthika_masam",
+    "name": "Karthika Masam",
+    "tithi_or_date": "Sacred Month",
+    "hashtags": ["#KarthikaMasam", "#KarthikaDeepam", "#HarHarMahadev"],
+    "greeting": "Auspicious Karthika Masam Greetings 🪔",
+    "default_deity_id": "shiva",
+    "sort_order": 21
+  },
+  {
+    "id": "vaikunta_ekadashi",
+    "name": "Vaikunta Ekadashi",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#VaikuntaEkadashi", "#Govinda", "#OmNamoNarayanaya"],
+    "greeting": "Sacred Vaikunta Ekadashi Blessings 🙏",
+    "default_deity_id": "venkateswara",
+    "sort_order": 22
+  },
+  {
+    "id": "makar_sankranti",
+    "name": "Makar Sankranti / Pongal",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#MakarSankranti", "#HappyPongal", "#Sankranti"],
+    "greeting": "Happy Makar Sankranti & Pongal! ☀️",
+    "default_deity_id": "surya",
+    "sort_order": 23
+  },
+  {
+    "id": "guru_purnima",
+    "name": "Guru Purnima",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#GuruPurnima", "#OmSaiRam", "#GuruBlessings"],
+    "greeting": "Happy Guru Purnima! Seeking Divine Guru Grace 🙏",
+    "default_deity_id": "shirdi_sai",
+    "sort_order": 24
+  },
+  {
+    "id": "ratha_saptami",
+    "name": "Ratha Saptami",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#RathaSaptami", "#SuryaDev", "#SuryaNamaskar"],
+    "greeting": "Happy Ratha Saptami! Om Suryaya Namah ☀️",
+    "default_deity_id": "surya",
+    "sort_order": 25
+  },
+  {
+    "id": "vasant_panchami",
+    "name": "Vasant Panchami",
+    "tithi_or_date": "Festival",
+    "hashtags": ["#VasantPanchami", "#MaaSaraswati", "#Wisdom"],
+    "greeting": "Happy Vasant Panchami! May Maa Saraswati Bless You 🌸",
+    "default_deity_id": "saraswati",
+    "sort_order": 26
+  }
+]

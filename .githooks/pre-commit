@@ -1,0 +1,57 @@
+#!/bin/sh
+# Pre-commit secret & sensitive-file guard for DevotionalFacebookPost
+# Enable locally with: git config core.hooksPath .githooks
+
+set -e
+
+staged_files=$(git diff --cached --name-only --diff-filter=ACMR)
+if [ -z "$staged_files" ]; then
+  exit 0
+fi
+
+blocked=0
+
+# 1. Block forbidden filenames (env files, keys, databases, browser profiles, proof screenshots)
+for file in $staged_files; do
+  case "$file" in
+    .env|.env.*|*/.env|*/.env.*)
+      case "$file" in
+        *.example) ;;
+        *)
+          echo "BLOCKED: Refusing to commit secret env file: $file"
+          blocked=1
+          ;;
+      esac
+      ;;
+    *.key|*.pem|*.p12|*.pfx|*.secret|*.db|*.db-wal|*.db-shm|*.sqlite|*.sqlite3)
+      echo "BLOCKED: Refusing to commit sensitive key or database file: $file"
+      blocked=1
+      ;;
+    user_data/*|*/user_data/*|backend/media/screenshots/*.png|backend/media/screenshots/*.jpg)
+      echo "BLOCKED: Refusing to commit browser session or proof screenshot: $file"
+      blocked=1
+      ;;
+  esac
+done
+
+# 2. Scan staged text diff for high-confidence hardcoded secret patterns
+added_lines=$(git diff --cached -U0 -- ':!.githooks/pre-commit' ':!SECURITY.md' | grep -E '^\+[^+]' || true)
+
+if printf '%s\n' "$added_lines" | grep -qE '(AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{20,}|EAAG[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)'; then
+  echo "BLOCKED: High-confidence API key, access token, or private key detected in staged changes!"
+  blocked=1
+fi
+
+if printf '%s\n' "$added_lines" | grep -qE '^\+.*(FACEBOOK_PASSWORD|FACEBOOK_USERNAME|HF_TOKEN|GEMINI_API_KEY|FERNET_KEY)=[^[:space:]<"]+'; then
+  echo "BLOCKED: Non-empty credential assignment detected in staged changes!"
+  blocked=1
+fi
+
+if [ "$blocked" -ne 0 ]; then
+  echo ""
+  echo "Commit aborted by .githooks/pre-commit to protect your credentials."
+  echo "Remove sensitive data or move secrets to your gitignored .env file."
+  exit 1
+fi
+
+exit 0

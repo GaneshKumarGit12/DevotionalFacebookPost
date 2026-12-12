@@ -1,0 +1,244 @@
+{
+  "languages": [
+    "Telugu",
+    "English",
+    "Hindi",
+    "Tamil",
+    "Kannada",
+    "Malayalam",
+    "Marathi",
+    "Bengali",
+    "Gujarati",
+    "Odia",
+    "Punjabi",
+    "Tenglish",
+    "Hinglish"
+  ],
+  "templates": {
+    "English": {
+      "greetings": [
+        "Jai {deity} 🙏",
+        "🕉️ Divine Blessings of {deity} 🙏",
+        "✨ May the Sacred Grace of {deity} Shine Upon You 🙏"
+      ],
+      "bodies": [
+        "May the divine presence of {deity} fill your heart with serenity, clarity, and inner strength. Walk forward with gratitude, kindness, and unwavering faith.",
+        "Remembering {deity} with pure devotion brings calmness to the mind and warmth to the home. May every step in your life be guided by dharma and peace.",
+        "Let the sacred grace of {deity} inspire courage in your thoughts and harmony in your family. Pause for a quiet moment of prayer and carry positivity everywhere."
+      ],
+      "blessings": [
+        "May {short_name} bless you and your family with strength, good health, and lasting peace.",
+        "Wishing you calm thoughts, joyful moments, and abundant divine grace always.",
+        "May your home shine with devotion, harmony, and sacred light."
+      ],
+      "ctas": [
+        "Comment 🙏 with devotion and share these sacred blessings with your loved ones.",
+        "Type 'Jai {short_name} 🙏' in the comments and pass this spiritual grace along.",
+        "Share this devotional prayer with family and friends for peace and harmony."
+      ]
+    },
+    "Telugu": {
+      "greetings": [
+        "జై {deity} 🙏",
+        "🕉️ {deity} దివ్య ఆశీస్సులు 🙏",
+        "✨ {deity} కరుణా కటాక్షాలు మీపై సదా ఉండాలి 🙏"
+      ],
+      "bodies": [
+        "{deity} కరుణా కటాక్షాలతో మీ మనసుకు ప్రశాంతత, కుటుంబంలో ఆనందం మరియు ఆరోగ్యం కలగాలని ప్రార్థిస్తున్నాము. భక్తితో, నమ్మకంతో ధర్మ మార్గంలో ముందుకు సాగండి.",
+        "{deity} నామస్మరణతో మనసులో ధైర్యం, జీవితంలో శుభం కలుగుతాయి. ధర్మం మరియు శాంతి మీ తోడుగా ఉండాలని హృదయపూర్వకంగా కోరుకుంటున్నాము.",
+        "{deity} అనుగ్రహం మీ ఇంట్లో ఎల్లప్పుడూ వెలుగులు నింపాలి. మంచి ఆలోచనలతో, ప్రేమతో మరియు కృతజ్ఞతతో జీవితాన్ని ఆనందమయం చేసుకోండి."
+      ],
+      "blessings": [
+        "{short_name} {honorific_te} మీకు ఐశ్వర్యం, ఆరోగ్యం మరియు మనశ్శాంతిని ప్రసాదించుగాక.",
+        "మీ కుటుంబం ఎల్లప్పుడూ సుఖశాంతులతో, భక్తి భావంతో విలసిల్లాలని ఆకాంక్షిస్తున్నాము.",
+        "మీ ప్రతి మంచి ప్రయత్నం శుభంగా, ఆనందంగా ఫలించాలని దైవ ఆశీస్సులు."
+      ],
+      "ctas": [
+        "కామెంట్‌లో 'జై {short_name} 🙏' అని రాసి మీ ఆత్మీయులతో పంచుకోండి.",
+        "భక్తితో 🙏 కామెంట్ చేసి ఈ శుభ ఆశీస్సులను కుటుంబ సభ్యులకు షేర్ చేయండి.",
+        "మీ మిత్రులకు, కుటుంబ సభ్యులకు ఈ పవిత్ర భక్తి సందేశాన్ని షేర్ చేయండి 🙏"
+      ]
+    },
+    "Hindi": {
+      "greetings": [
+        "जय {deity} 🙏",
+        "🕉️ {deity} का पावन आशीर्वाद 🙏",
+        "✨ {deity} की दिव्य कृपा सदैव बनी रहे 🙏"
+      ],
+      "bodies": [
+        "{deity} की दिव्य कृपा से आपके जीवन में शांति, साहस और सकारात्मक ऊर्जा का वास हो। श्रद्धा और प्रेम के साथ हर कदम धर्म के मार्ग पर आगे बढ़े।",
+        "{deity} का पावन स्मरण मन को शांत और हृदय को पवित्र बनाता है। आपका जीवन करुणा, भक्ति और आनंद से परिपूर्ण हो।",
+        "{deity} का आशीर्वाद आपके परिवार में सुख, सद्भाव और आरोग्य लेकर आए। एक क्षण शांत होकर प्रार्थना करें और मुस्कान के साथ आगे बढ़ें।"
+      ],
+      "blessings": [
+        "{short_name} आपको और आपके परिवार को शक्ति, शांति और सद्बुद्धि प्रदान करें।",
+        "आपका जीवन सदैव सुखद, शांत और भक्तिमय रहे।",
+        "आपके घर-आँगन में सदैव प्रेम और पवित्र प्रकाश बना रहे।"
+      ],
+      "ctas": [
+        "कमेंट में 'जय {short_name} 🙏' लिखें और अपनों के साथ शेयर करें।",
+        "श्रद्धा से 🙏 कमेंट करें और परिवार व मित्रों को पावन आशीर्वाद भेजें।",
+        "इस भक्ति संदेश को अपने प्रियजनों के साथ साझा करें 🙏"
+      ]
+    },
+    "Tamil": {
+      "greetings": [
+        "ஜெய் {deity} 🙏",
+        "🕉️ {deity} திருவருள் எப்போதும் துணை நிற்கட்டும் 🙏"
+      ],
+      "bodies": [
+        "{deity} திருவருளால் உங்கள் இல்லத்தில் அமைதி, மகிழ்ச்சி மற்றும் நலமும் பெருகட்டும். நம்பிக்கையுடனும் அன்புடனும் வாழ்வில் முன்னேறுங்கள்.",
+        "{deity} திருநாமத்தை நினைவுகூர்வது மனதிற்குத் தெளிவையும் ஆற்றலையும் தரும். உங்கள் குடும்பம் எப்போதும் நலமுடன் வாழ பிரார்த்திக்கிறோம்."
+      ],
+      "blessings": [
+        "{short_name} உங்களுக்கு மன அமைதியும், வலிமையும், நலமும் அருளட்டும்.",
+        "உங்கள் இல்லம் எப்போதும் இனிமையாகவும் மங்களகரமாகவும் திகழட்டும்."
+      ],
+      "ctas": [
+        "பக்தியுடன் 🙏 என கமெண்ட் செய்து உங்கள் அன்புக்குரியவர்களுடன் பகிருங்கள்.",
+        "இந்த இனிய பக்தி வாழ்த்தை குடும்பத்தினர் மற்றும் நண்பர்களுக்குப் பகிருங்கள் 🙏"
+      ]
+    },
+    "Kannada": {
+      "greetings": [
+        "ಜೈ {deity} 🙏",
+        "🕉️ {deity} ದಿವ್ಯ ಕೃಪೆ ಸದಾ ಇರಲಿ 🙏"
+      ],
+      "bodies": [
+        "{deity} ದಿವ್ಯ ಅನುಗ್ರಹದಿಂದ ನಿಮ್ಮ ಮನಸ್ಸಿಗೆ ಶಾಂತಿ, ಕುಟುಂಬಕ್ಕೆ ಸಂತೋಷ ಮತ್ತು ಆರೋಗ್ಯ ಲಭಿಸಲಿ. ಭಕ್ತಿ ಮತ್ತು ನಂಬಿಕೆಯಿಂದ ಮುನ್ನಡೆಯಿರಿ.",
+        "{deity} ನಾಮಸ್ಮರಣೆಯಿಂದ ಧೈರ್ಯ ಮತ್ತು ಸಕಾರಾತ್ಮಕತೆ ದೊರೆಯುತ್ತದೆ. ನಿಮ್ಮ ಜೀವನದಲ್ಲಿ ಸದಾ ಮಂಗಳ ಉಂಟಾಗಲಿ."
+      ],
+      "blessings": [
+        "{short_name} ನಿಮಗೆ ಶಕ್ತಿ, ಆರೋಗ್ಯ ಮತ್ತು ಮನಃಶಾಂತಿಯನ್ನು ಕರುಣಿಸಲಿ.",
+        "ನಿಮ್ಮ ಕುಟುಂಬದಲ್ಲಿ ಸದಾ ನೆಮ್ಮದಿ ಮತ್ತು ಭಕ್ತಿಯ ಬೆಳಕು ಬೆಳಗಲಿ."
+      ],
+      "ctas": [
+        "ಕಾಮೆಂಟ್‌ನಲ್ಲಿ 'ಜೈ {short_name} 🙏' ಎಂದು ಬರೆದು ಪ್ರೀತಿಪಾತ್ರರೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಿ."
+      ]
+    },
+    "Malayalam": {
+      "greetings": [
+        "ജയ് {deity} 🙏",
+        "🕉️ {deity} അനുഗ്രഹം എപ്പോഴും ഉണ്ടാകട്ടെ 🙏"
+      ],
+      "bodies": [
+        "{deity}യുടെ ദിവ്യാനുഗ്രഹം നിങ്ങളുടെ ഹൃദയത്തിൽ സമാധാനവും കുടുംബത്തിൽ സന്തോഷവും നിറയ്ക്കട്ടെ. ഭക്തിയോടെയും പ്രത്യാശയോടെയും മുന്നോട്ട് നീങ്ങാം.",
+        "{deity}യെ സ്മരിക്കുന്നത് മനസ്സിന് തെളിമയും ധൈര്യവും നൽകുന്നു. നിങ്ങളുടെ എല്ലാ നല്ല പ്രവർത്തികളിലും നന്മ ഉണ്ടാകട്ടെ."
+      ],
+      "blessings": [
+        "{short_name} നിങ്ങൾക്കും കുടുംബത്തിനും സമാധാനവും ആരോഗ്യവും നൽകട്ടെ."
+      ],
+      "ctas": [
+        "കമന്റിൽ 🙏 രേഖപ്പെടുത്തി പ്രിയപ്പെട്ടവരുമായി ഈ ഭക്തി സന്ദേശം പങ്കുവെക്കൂ."
+      ]
+    },
+    "Marathi": {
+      "greetings": [
+        "जय {deity} 🙏",
+        "🕉️ {deity} कृपा सदैव राहो 🙏"
+      ],
+      "bodies": [
+        "{deity} यांच्या पावन कृपेने तुमच्या जीवनात शांती, आनंद आणि सकारात्मकता नांदो. श्रद्धा आणि प्रेमाने मार्गक्रमण करा.",
+        "{deity} यांचे स्मरण मनाला धीर आणि कुटुंबाला सौख्य देते. तुमचे जीवन सदैव मंगलमय राहो."
+      ],
+      "blessings": [
+        "{short_name} तुम्हाला व तुमच्या कुटुंबाला उत्तम आरोग्य आणि मनःशांती देवो."
+      ],
+      "ctas": [
+        "कमेंटमध्ये 'जय {short_name} 🙏' लिहा आणि प्रियजनांसोबत शेअर करा."
+      ]
+    },
+    "Bengali": {
+      "greetings": [
+        "জয় {deity} 🙏",
+        "🕉️ {deity}-এর দিব্য আশীর্বাদ বর্ষিত হোক 🙏"
+      ],
+      "bodies": [
+        "{deity}-এর দিব্য কৃপায় আপনার মন শান্তি, সাহস এবং আনন্দে ভরে উঠুক। ভক্তি ও ভালোবাসা নিয়ে এগিয়ে চলুন।"
+      ],
+      "blessings": [
+        "{short_name} আপনাকে ও আপনার পরিবারকে সুস্থতা ও শান্তি দান করুন।"
+      ],
+      "ctas": [
+        "কমেন্টে 🙏 লিখুন এবং প্রিয়জনদের সাথে এই ভক্তিমূলক শুভেচ্ছা শেয়ার করুন।"
+      ]
+    },
+    "Gujarati": {
+      "greetings": [
+        "જય {deity} 🙏",
+        "🕉️ {deity} ની કૃપા સદા બની રહે 🙏"
+      ],
+      "bodies": [
+        "{deity} ની દિવ્ય કૃપાથી તમારા જીવનમાં શાંતિ, આનંદ અને સકારાત્મકતા છવાઈ રહે. શ્રદ્ધા અને ભક્તિ સાથે આગળ વધો."
+      ],
+      "blessings": [
+        "{short_name} તમને અને તમારા પરિવારને શક્તિ અને શાંતિ અર્પે."
+      ],
+      "ctas": [
+        "કોમેન્ટમાં 'જય {short_name} 🙏' લખો અને પરિવારજનો સાથે શેર કરો."
+      ]
+    },
+    "Odia": {
+      "greetings": [
+        "ଜୟ {deity} 🙏",
+        "🕉️ {deity} ଙ୍କ କୃପା ସଦା ରହୁ 🙏"
+      ],
+      "bodies": [
+        "{deity} ଙ୍କ ଦିବ୍ୟ ଆଶୀର୍ବାଦରେ ଆପଣଙ୍କ ଜୀବନରେ ଶାନ୍ତି, ଆନନ୍ଦ ଏବଂ ସୁସ୍ଥତା ଭରିଯାଉ। ଭକ୍ତି ଓ ବିଶ୍ୱାସ ସହିତ ଆଗକୁ ବଢ଼ନ୍ତୁ।"
+      ],
+      "blessings": [
+        "{short_name} ଆପଣଙ୍କୁ ଏବଂ ଆପଣଙ୍କ ପରିବାରକୁ ଶାନ୍ତି ଓ ଶକ୍ତି ପ୍ରଦାନ କରନ୍ତୁ।"
+      ],
+      "ctas": [
+        "କମେଣ୍ଟରେ 🙏 ଲେଖନ୍ତୁ ଏବଂ ପ୍ରିୟଜନଙ୍କ ସହ ଶେୟାର କରନ୍ତୁ।"
+      ]
+    },
+    "Punjabi": {
+      "greetings": [
+        "ਜੈ {deity} 🙏",
+        "🕉️ {deity} ਦੀ ਕਿਰਪਾ ਸਦਾ ਬਣੀ ਰਹੇ 🙏"
+      ],
+      "bodies": [
+        "{deity} ਦੀ ਪਾਵਨ ਕਿਰਪਾ ਨਾਲ ਤੁਹਾਡੇ ਜੀਵਨ ਵਿੱਚ ਸ਼ਾਂਤੀ, ਖੁਸ਼ੀ ਅਤੇ ਚੜ੍ਹਦੀ ਕਲਾ ਬਣੀ ਰਹੇ। ਸ਼ਰਧਾ ਅਤੇ ਪਿਆਰ ਨਾਲ ਅੱਗੇ ਵਧੋ।"
+      ],
+      "blessings": [
+        "{short_name} ਤੁਹਾਨੂੰ ਅਤੇ ਤੁਹਾਡੇ ਪਰਿਵਾਰ ਨੂੰ ਤੰਦਰੁਸਤੀ ਅਤੇ ਸੁੱਖ-ਸ਼ਾਂਤੀ ਬਖਸ਼ਣ।"
+      ],
+      "ctas": [
+        "ਕਮੈਂਟ ਵਿੱਚ 🙏 ਲਿਖੋ ਅਤੇ ਆਪਣੇ ਪਿਆਰਿਆਂ ਨਾਲ ਸਾਂਝਾ ਕਰੋ।"
+      ]
+    },
+    "Tenglish": {
+      "greetings": [
+        "Jai {deity} 🙏",
+        "🕉️ Divine Blessings of {deity} ✨"
+      ],
+      "bodies": [
+        "{deity} anugraham tho mee manasuku prashanthatha, intlo anandam, mariyu arogyam kalagalani prarthisthunnam.",
+        "{deity} nama smarana tho manasulo dhairyam, jeevitham lo shubham kaluguthayi."
+      ],
+      "blessings": [
+        "{short_name} {honorific_tenglish} meeku balam, arogyam mariyu manashanthi ni prasadinchugaka."
+      ],
+      "ctas": [
+        "Comment lo 'Jai {short_name} 🙏' ani type chesi mee family & friends tho share cheyyandi."
+      ]
+    },
+    "Hinglish": {
+      "greetings": [
+        "Jai {deity} 🙏",
+        "🕉️ {deity} Ki Divya Kripa ✨"
+      ],
+      "bodies": [
+        "{deity} ki divya kripa se aapke dil mein shanti, himmat aur positive energy bani rahe. Shraddha aur pyaar ke saath aage badhein.",
+        "{deity} ka naam lene se mann ko sukoon aur parivar mein khushiyan aati hain."
+      ],
+      "blessings": [
+        "{short_name} aapko aur aapke parivar ko shakti, swasthya aur shanti pradan karein."
+      ],
+      "ctas": [
+        "Comment mein 'Jai {short_name} 🙏' likhein aur apne family & friends ke saath share karein."
+      ]
+    }
+  }
+}
