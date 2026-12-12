@@ -41,7 +41,7 @@ class BatchGenerateRequest(BaseModel):
 
 class ReferenceDownloadRequest(BaseModel):
     sources: list[str] = Field(
-        default_factory=lambda: ["pixabay_photos", "unsplash", "pixabay_images", "wikimedia", "bing_images", "google_images"]
+        default_factory=lambda: ["bing_images", "google_images", "pixabay_photos", "unsplash", "pixabay_images"]
     )
     use_live_browser: bool = True
     show_browser: bool = True

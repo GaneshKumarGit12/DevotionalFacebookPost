@@ -262,8 +262,21 @@ def scan_all_references(deity_id: str | None = None) -> list[ReferenceImageEntry
             if fp.suffix.lower() in SKIP_NON_IMAGE_EXTS:
                 continue
             low_name = fp.name.lower()
-            # Never index watermarked stock-agency filenames
-            if any(tok in low_name for tok in ("istockphoto", "shutterstock", "gettyimages", "alamy", "watermark")):
+            # Never index watermarked stock-agency filenames or excluded Wiki/Wikimedia files
+            if any(
+                tok in low_name
+                for tok in (
+                    "istockphoto",
+                    "shutterstock",
+                    "gettyimages",
+                    "alamy",
+                    "watermark",
+                    "adobestock",
+                    "_wm_",
+                    "wikimedia",
+                    "wikipedia",
+                )
+            ):
                 continue
             inferred = infer_deity_id_from_path(fp, ext_dir)
             if deity_id and inferred != deity_id:

@@ -4,7 +4,7 @@ Downloads authentic, free-licensed Indian devotional images from:
   - Pixabay Hindu God Images : https://pixabay.com/images/search/hindu%20god/
   - Pixabay Hindu God Photos : https://pixabay.com/photos/search/hindu-god/
   - Unsplash Hindu Deity     : https://unsplash.com/s/photos/hindu-deity
-  - Wikimedia Commons (opt.) : https://commons.wikimedia.org/
+  - Google & Bing HD Images  : Free unwatermarked Hindu deity artwork (Wiki/Wikipedia excluded)
 
 Saves refined, deduplicated images into E:\\DevotionalImages\\<Deity>\\ with smart Facebook Post/Reel
 auto-framing (1080x1350 / 1080x1080 / 1080x1920), anti-blur gating, exact image refinement,
@@ -34,7 +34,12 @@ from app.services.free_sources_downloader import (  # noqa: E402
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Download refined Bharat devotional wallpapers from Pixabay & Unsplash via Playwright")
-    parser.add_argument("--sources", nargs="+", default=DEFAULT_SOURCES, choices=["pixabay_images", "pixabay_photos", "unsplash", "wikimedia"])
+    parser.add_argument(
+        "--sources",
+        nargs="+",
+        default=DEFAULT_SOURCES,
+        choices=["bing_images", "google_images", "pixabay_images", "pixabay_photos", "unsplash"],
+    )
     parser.add_argument("--format", dest="target_format", default="1080x1350", choices=["1080x1350", "1080x1080", "1080x1920"])
     parser.add_argument("--per-deity", type=int, default=2, help="Max new images per deity (default: 2)")
     parser.add_argument("--all", dest="all_deities", action="store_true", help="Download for all 23 deities instead of only missing ones")

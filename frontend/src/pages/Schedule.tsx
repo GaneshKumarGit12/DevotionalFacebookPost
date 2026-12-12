@@ -69,11 +69,6 @@ const FREE_SOURCE_OPTIONS = [
     label: "Unsplash Hindu Deity Photos",
     url: "https://unsplash.com/s/photos/hindu-deity",
   },
-  {
-    id: "wikimedia",
-    label: "Wikimedia Commons (Optional)",
-    url: "https://commons.wikimedia.org/",
-  },
 ];
 
 export function SchedulePage({ pages }: SchedulePageProps) {

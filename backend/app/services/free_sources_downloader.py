@@ -7,7 +7,7 @@ Free Devotional Image Sources integrated per user request:
   1. Pixabay Hindu God Images : https://pixabay.com/images/search/hindu%20god/
   2. Pixabay Hindu God Photos : https://pixabay.com/photos/search/hindu-god/
   3. Unsplash Hindu Deity     : https://unsplash.com/s/photos/hindu-deity
-  4. Wikimedia Commons (opt.) : https://commons.wikimedia.org/
+  4. Google Images & Bing HD  : Free unwatermarked Hindu deity artwork (Wiki/Wikipedia strictly excluded)
 
 Features:
   - Playwright Live Browser (Microsoft Edge / Chromium) iterating all deities cleanly
@@ -66,7 +66,6 @@ from app.services.wikimedia_downloader import (
     is_devotional_title_clean,
     is_safe_open_license,
     merge_credits_csv,
-    search_wikimedia_candidates,
 )
 
 logger = logging.getLogger(__name__)
@@ -108,15 +107,9 @@ FREE_SOURCE_CATALOG: dict[str, dict[str, str]] = {
         "hub_url": "https://unsplash.com/s/photos/hindu-deity",
         "license": "Unsplash License (Free)",
     },
-    "wikimedia": {
-        "id": "wikimedia",
-        "label": "Wikimedia Commons (Optional)",
-        "hub_url": "https://commons.wikimedia.org/",
-        "license": "Public Domain / CC BY",
-    },
 }
 
-DEFAULT_SOURCES = ["pixabay_photos", "unsplash", "pixabay_images", "wikimedia", "bing_images", "google_images"]
+DEFAULT_SOURCES = ["bing_images", "google_images", "pixabay_photos", "unsplash", "pixabay_images"]
 
 # Per-deity exact search terms (NEVER generic 'hindu deity' or 'hindu god')
 # (folder_name, canonical_deity_id, primary_search_query, unsplash_slug)
@@ -158,6 +151,14 @@ BLOCKED_AD_URL_TOKENS = (
     "vecteezy",
     "stock.adobe",
     "adobe.com/stock",
+    "adobestock",
+    "wikimedia.org",
+    "wikipedia.org",
+    "upload.wikimedia",
+    "commons.wikimedia",
+    "wikisource.org",
+    "wiktionary.org",
+    "wikidata.org",
     "canstockphoto",
     "bigstockphoto",
     "pond5",
@@ -1421,14 +1422,18 @@ async def _run_free_sources_download_job_inner(
         )
     )
     if settings.low_memory_mode:
-        # Zero-Chromium HTTP mode for 512 MB cloud servers (Render): prioritize Bing Images HTTP
-        # (vibrant HD devotional artwork + Pixabay CDN results) + Wikimedia Commons + Unsplash.
-        http_sources = [s for s in ("bing_images", "wikimedia", "unsplash") if s in FREE_SOURCE_CATALOG]
+        # Zero-Chromium HTTP mode for 512 MB cloud servers (Render): use ONLY approved
+        # Bing HD, Pixabay (3 URLs), and Unsplash (Wiki/Wikipedia strictly excluded!).
+        http_sources = [
+            s
+            for s in ("bing_images", "pixabay_photos", "unsplash", "pixabay_images")
+            if s in FREE_SOURCE_CATALOG
+        ]
         selected_sources = list(dict.fromkeys([*http_sources, *selected_sources]))
         _active_job.sources = selected_sources
         _active_job.use_live_browser = False
         _active_job.log(
-            "Low-memory cloud mode active (Render 512 MB): using zero-Chromium HTTP fetch (Bing Images HD + Wikimedia Commons)."
+            "Low-memory cloud mode active (Render 512 MB): using zero-Chromium HTTP fetch (Bing HD, Pixabay & Unsplash; Wiki excluded)."
         )
 
     try:
@@ -1521,7 +1526,7 @@ async def _run_free_sources_download_job_inner(
                                     f"Bot/human verification gate detected on {FREE_SOURCE_CATALOG[source_id]['label']} — skipping honestly without bypassing."
                                 )
                                 continue
-                        elif source_id == "bing_images":
+                        elif source_id in ("bing_images", "google_images"):
                             _active_job.log(
                                 f"[{FREE_SOURCE_CATALOG[source_id]['label']}] HTTP Query '{active_query}' (p.{page_num})"
                             )
@@ -1570,6 +1575,15 @@ async def _run_free_sources_download_job_inner(
                             candidates = await _extract_candidates_unsplash_http(
                                 http_client, active_query, max_items=20, page_num=page_num
                             )
+                        # Low-memory cloud HTTP fallback for Pixabay/Unsplash when Playwright is off
+                        if page is None and not candidates:
+                            hint = "pixabay" if source_id.startswith("pixabay") else "unsplash"
+                            candidates = await _extract_candidates_bing_http(
+                                http_client,
+                                f"{active_query} {hint}",
+                                max_items=20,
+                                page_num=page_num,
+                            )
 
                         # Advance cursor for next run (page 1 -> 2 -> 3 -> 4, then rotate query & reset page=1)
                         if page_num < 4 and candidates:
@@ -1597,29 +1611,7 @@ async def _run_free_sources_download_job_inner(
                                     )[0]
                                 ]
 
-                    elif source_id == "wikimedia":
-                        wm_q = wm_query_by_deity.get(deity_id, f"{folder_name} painting")
-                        try:
-                            wm_cands = await search_wikimedia_candidates(http_client, wm_q, images_per_deity)
-                            for c in wm_cands:
-                                if not is_safe_open_license(c.get("license", "")):
-                                    _active_job.skipped_license += 1
-                                    continue
-                                candidates.append(
-                                    {
-                                        "url": c["url"],
-                                        "fallback_url": c["url"],
-                                        "alt": c.get("haystack", c.get("title", "")),
-                                        "title": c.get("title", ""),
-                                        "page_url": c.get("page_url", ""),
-                                        "source_id": "wikimedia",
-                                        "license": c.get("license", "Public Domain"),
-                                        "author": c.get("author", "Wikimedia Commons"),
-                                    }
-                                )
-                        except Exception as exc:
-                            _active_job.errors += 1
-                            _active_job.log(f"Wikimedia search error for {folder_name}: {exc}")
+                    # Note: Wikimedia/Wikipedia sources are strictly excluded per configuration.
 
                     for cand in candidates:
                         if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
@@ -1627,6 +1619,13 @@ async def _run_free_sources_download_job_inner(
 
                         # Skip immediately if this exact image URL was already downloaded/seen in SQLite
                         cand_url = str(cand.get("url") or "")
+                        cand_page_url = str(cand.get("page_url") or "")
+                        if not is_free_unwatermarked_url(cand_url, "bing_images") or any(
+                            bad in cand_page_url.lower()
+                            for bad in ("wikimedia.org", "wikipedia.org", "upload.wikimedia", "commons.wikimedia", "wikidata.org")
+                        ):
+                            _active_job.skipped_offtopic += 1
+                            continue
                         if cand_url and cand_url in seen_urls:
                             _active_job.skipped_duplicate += 1
                             continue
@@ -1880,7 +1879,9 @@ def start_smart_prefetch_latest(
         needing = [s[1] for s in DEITY_FREE_SPECS[:max_d]]
 
     prefetch_sources = (
-        ["bing_images", "wikimedia", "unsplash"] if settings.low_memory_mode else list(DEFAULT_SOURCES)
+        ["bing_images", "pixabay_photos", "unsplash", "pixabay_images"]
+        if settings.low_memory_mode
+        else list(DEFAULT_SOURCES)
     )
     return start_background_download(
         sources=prefetch_sources,

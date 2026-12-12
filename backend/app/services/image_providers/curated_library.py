@@ -47,4 +47,4 @@ class CuratedLibraryProvider(ImageProvider):
         loc_count = sum(1 for r in refs if r.source == "curated_library")
         if refs:
             return True, f"{len(refs)} Bharat references ({ext_count} server temp, {loc_count} curated library)"
-        return True, "Server-side online sources (Pixabay, Unsplash, Wikimedia) + curated library"
+        return True, "Server-side online sources (Bing, Google, Pixabay, Unsplash) + curated library"

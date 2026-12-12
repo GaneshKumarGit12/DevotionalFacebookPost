@@ -296,8 +296,9 @@ def test_smart_fb_fit_antiblur_and_wikimedia_guards(tmp_path):
     sub2 = tmp_path / "Vithoba" / "Vithoba_wm_456.jpg"
     assert infer_deity_id_from_path(sub2, tmp_path) == "vittala"
 
-    # 6. Pixabay & Unsplash free-source URL filtering, HD upgrade & bot-check honesty
+    # 6. Pixabay, Unsplash, Google & Bing free-source URL filtering (Wiki/Wikipedia strictly excluded)
     from app.services.free_sources_downloader import (
+        DEFAULT_SOURCES,
         FREE_SOURCE_CATALOG,
         build_source_search_url,
         is_free_unwatermarked_url,
@@ -305,9 +306,17 @@ def test_smart_fb_fit_antiblur_and_wikimedia_guards(tmp_path):
         upgrade_image_url_resolution,
     )
 
+    assert "wikimedia" not in FREE_SOURCE_CATALOG
+    assert "wikimedia" not in DEFAULT_SOURCES
+    assert "google_images" in FREE_SOURCE_CATALOG
+    assert "bing_images" in FREE_SOURCE_CATALOG
     assert "pixabay_images" in FREE_SOURCE_CATALOG
     assert "pixabay_photos" in FREE_SOURCE_CATALOG
     assert "unsplash" in FREE_SOURCE_CATALOG
+    assert is_free_unwatermarked_url("https://upload.wikimedia.org/wikipedia/commons/a/ab/Ganesha.jpg", "bing_images") is False
+    assert is_free_unwatermarked_url("https://en.wikipedia.org/wiki/File:Shiva.jpg", "google_images") is False
+    assert is_free_unwatermarked_url("https://commons.wikimedia.org/wiki/File:Hanuman.jpg", "bing_images") is False
+    assert is_free_unwatermarked_url("https://example.org/AdobeStock_12345.jpg", "bing_images") is False
     assert is_free_unwatermarked_url("https://cdn.pixabay.com/photo/2023/01/01/ganesha_640.jpg", "pixabay_images") is True
     assert is_free_unwatermarked_url("https://media.istockphoto.com/id/1234/photo.jpg", "pixabay_images") is False
     assert is_free_unwatermarked_url("https://images.unsplash.com/photo-1582510003544-4d00b7f74220?w=400", "unsplash") is True
