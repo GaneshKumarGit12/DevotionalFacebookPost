@@ -4,6 +4,7 @@ import { ExternalLink, Link2, Sparkles, Unlink, X } from "lucide-react";
 
 import {
   api,
+  DEFAULT_CLOUD_SERVER_URL,
   getConfiguredServerUrl,
   isHostedOnGitHubPages,
   isStaticStudioMode,
@@ -29,7 +30,7 @@ export function App() {
   const staticMode = isStaticStudioMode();
   const hostedOnPages = isHostedOnGitHubPages();
   const connectedServer = getConfiguredServerUrl();
-  const [serverDraft, setServerDraft] = useState(connectedServer || "http://127.0.0.1:8000");
+  const [serverDraft, setServerDraft] = useState(connectedServer || DEFAULT_CLOUD_SERVER_URL);
   const [showServerForm, setShowServerForm] = useState(false);
 
   const handleConnectServer = (url: string) => {

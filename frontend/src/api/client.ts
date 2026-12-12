@@ -12,6 +12,7 @@ import type {
 } from "../types";
 
 import {
+  DEFAULT_CLOUD_SERVER_URL,
   getConfiguredServerUrl,
   isHostedOnGitHubPages,
   isStaticStudioMode,
@@ -20,6 +21,7 @@ import {
 } from "./staticDemo";
 
 export {
+  DEFAULT_CLOUD_SERVER_URL,
   getConfiguredServerUrl,
   isHostedOnGitHubPages,
   isStaticStudioMode,
@@ -27,10 +29,39 @@ export {
 };
 
 export function resolveApiUrl(path: string): string {
-  if (/^https?:\/\//i.test(path)) return path;
+  if (!path || /^https?:\/\//i.test(path) || path.startsWith("data:") || path.startsWith("blob:")) {
+    return path;
+  }
   const base = getConfiguredServerUrl();
   if (!base) return path;
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+const URL_FIELDS = new Set(["image_url", "proof_screenshot_url", "preview_url"]);
+
+function rewriteRelativeMediaUrls<T>(payload: T): T {
+  const base = getConfiguredServerUrl();
+  if (!base || payload === null || payload === undefined || typeof payload !== "object") {
+    return payload;
+  }
+  if (Array.isArray(payload)) {
+    return payload.map((item) => rewriteRelativeMediaUrls(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(payload as Record<string, unknown>)) {
+    if (
+      URL_FIELDS.has(k) &&
+      typeof v === "string" &&
+      (v.startsWith("/media/") || v.startsWith("/api/"))
+    ) {
+      out[k] = `${base}${v}`;
+    } else if (v && typeof v === "object") {
+      out[k] = rewriteRelativeMediaUrls(v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out as T;
 }
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -58,19 +89,21 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
         }
         throw new Error(msg);
       }
-      return (await res.json()) as T;
+      const data = (await res.json()) as T;
+      return rewriteRelativeMediaUrls(data);
     } catch (err) {
       lastErr = err;
       const isNetworkErr =
         err instanceof TypeError ||
         (err instanceof Error && /failed to fetch|network|connection/i.test(err.message));
       if (isNetworkErr && attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, attempt * 1200));
+        await new Promise((r) => setTimeout(r, attempt * 1500));
         continue;
       }
       if (isNetworkErr) {
+        const target = getConfiguredServerUrl() || "local Studio server (127.0.0.1:8000)";
         throw new Error(
-          "Temporary connection interruption to local Studio server (127.0.0.1:8000). Retrying automatically — if it persists, refresh the page."
+          `Could not reach ${target} (Render Free instances may take ~30s to wake up). Please wait a moment and try again.`
         );
       }
       throw err;
@@ -186,7 +219,7 @@ const liveApi = {
       }
       throw new Error(msg);
     }
-    return res.json() as Promise<Generation>;
+    return rewriteRelativeMediaUrls((await res.json()) as Generation);
   },
 
   generateWithReference: async (params: {
@@ -236,7 +269,7 @@ const liveApi = {
       }
       throw new Error(msg);
     }
-    return res.json() as Promise<Generation>;
+    return rewriteRelativeMediaUrls((await res.json()) as Generation);
   },
 
   getGenerations: (params?: { deity_id?: string; status?: string }) => {
@@ -443,7 +476,7 @@ const liveApi = {
       }
       throw new Error(msg);
     }
-    return res.json() as Promise<BatchReviewItem>;
+    return rewriteRelativeMediaUrls((await res.json()) as BatchReviewItem);
   },
 
   refineBatchItemImage: (genId: number, addFrame = true) =>

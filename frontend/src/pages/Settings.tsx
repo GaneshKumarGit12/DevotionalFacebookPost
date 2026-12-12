@@ -14,9 +14,14 @@ export function SettingsPage({ pages }: SettingsPageProps) {
   const queryClient = useQueryClient();
   const pushToast = useStudio((s) => s.pushToast);
 
+  const isCloudHost =
+    typeof window !== "undefined" &&
+    !["localhost", "127.0.0.1"].includes(window.location.hostname.toLowerCase());
   const [pageName, setPageName] = useState("");
   const [pageUrl, setPageUrl] = useState("");
-  const [method, setMethod] = useState<"browser" | "graph_api">("browser");
+  const [method, setMethod] = useState<"browser" | "graph_api">(
+    isCloudHost ? "graph_api" : "browser"
+  );
   const [sessionDir, setSessionDir] = useState("");
   const [graphPageId, setGraphPageId] = useState("");
   const [accessToken, setAccessToken] = useState("");

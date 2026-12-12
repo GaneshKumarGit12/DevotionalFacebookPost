@@ -17,6 +17,8 @@ import type {
 } from "../types";
 
 const API_SERVER_URL_KEY = "devotional_studio_api_server_url_v1";
+export const DEFAULT_CLOUD_SERVER_URL = "https://devotional-facebook-post.onrender.com";
+const STATIC_OFFLINE_SENTINEL = "__static__";
 
 export function isHostedOnGitHubPages(): boolean {
   if (typeof window !== "undefined") {
@@ -33,14 +35,25 @@ export function getConfiguredServerUrl(): string {
   try {
     const params = new URLSearchParams(window.location.search);
     const qServer = (params.get("server") || "").trim();
+    if (qServer.toLowerCase() === "offline" || qServer.toLowerCase() === "static") {
+      localStorage.setItem(API_SERVER_URL_KEY, STATIC_OFFLINE_SENTINEL);
+      return "";
+    }
     if (/^https?:\/\/[^/\s]+/i.test(qServer)) {
       const normalized = qServer.replace(/\/+$/, "");
       localStorage.setItem(API_SERVER_URL_KEY, normalized);
       return normalized;
     }
     const saved = (localStorage.getItem(API_SERVER_URL_KEY) || "").trim();
+    if (saved === STATIC_OFFLINE_SENTINEL) {
+      return "";
+    }
     if (/^https?:\/\/[^/\s]+/i.test(saved)) {
       return saved.replace(/\/+$/, "");
+    }
+    // On GitHub Pages, automatically connect to the live Render backend server by default!
+    if (isHostedOnGitHubPages()) {
+      return DEFAULT_CLOUD_SERVER_URL;
     }
   } catch {
     // ignore storage/URL errors
@@ -52,8 +65,8 @@ export function setConfiguredServerUrl(url: string): void {
   if (typeof window === "undefined") return;
   const cleaned = (url || "").trim().replace(/\/+$/, "");
   try {
-    if (!cleaned) {
-      localStorage.removeItem(API_SERVER_URL_KEY);
+    if (!cleaned || cleaned === STATIC_OFFLINE_SENTINEL) {
+      localStorage.setItem(API_SERVER_URL_KEY, STATIC_OFFLINE_SENTINEL);
     } else if (/^https?:\/\/[^/\s]+/i.test(cleaned)) {
       localStorage.setItem(API_SERVER_URL_KEY, cleaned);
     }
@@ -63,7 +76,7 @@ export function setConfiguredServerUrl(url: string): void {
 }
 
 export function isStaticStudioMode(): boolean {
-  // If user connected a live FastAPI server URL from GitHub Pages, run in live server mode!
+  // If connected to a live FastAPI/Render server URL, run in live server mode!
   if (getConfiguredServerUrl()) {
     return false;
   }
@@ -439,7 +452,7 @@ function loadFileAsImage(file: File): Promise<HTMLImageElement> {
 
 function localBackendOnlyError(feature: string): never {
   throw new Error(
-    `${feature} runs on the local FastAPI backend. Clone the repository and run START_DEVOTIONAL_STUDIO.bat locally to use live Facebook automation.`
+    `${feature} requires a connected live server. Click "Connect Live Server" in the top bar (e.g. ${DEFAULT_CLOUD_SERVER_URL}) to enable live Facebook automation.`
   );
 }
 

@@ -1,5 +1,5 @@
 import { Dices, Package } from "lucide-react";
-import { isStaticStudioMode } from "../api/client";
+import { isStaticStudioMode, resolveApiUrl } from "../api/client";
 
 interface ImagePreviewProps {
   imageUrl: string;
@@ -58,7 +58,7 @@ export function ImagePreview({
             </button>
             {generationId && !isStaticStudioMode() && (
               <a
-                href={`/api/generations/${generationId}/export`}
+                href={resolveApiUrl(`/api/generations/${generationId}/export`)}
                 download
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-white text-xs font-semibold text-[#0F2442] shadow-md"
               >
