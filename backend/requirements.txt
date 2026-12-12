@@ -11,5 +11,6 @@ python-multipart>=0.0.12
 python-dotenv>=1.0.1
 playwright>=1.46.0
 rapidocr-onnxruntime>=1.4.0
+psycopg[binary]>=3.2.0
 psycopg2-binary>=2.9.9
 pytest>=8.3.0
