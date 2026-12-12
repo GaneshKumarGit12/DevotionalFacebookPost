@@ -100,13 +100,25 @@ def create_fb_page(req: FbPageCreate, db: Session = Depends(get_db)):
     if req.method == "browser" and not session_dir:
         session_dir = str(settings.resolve_fb_session_dir())
 
+    raw_token = (req.access_token or "").strip().strip('"').strip("'").replace(" ", "").replace("\n", "").replace("\r", "")
+    if req.method == "graph_api":
+        if not raw_token or not raw_token.startswith("EAA") or len(raw_token) < 40:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Invalid Meta Graph API Page Access Token format. "
+                    "A valid Facebook Page Access Token starts with 'EAA' (generated in Meta Graph API Explorer) "
+                    "and has no spaces or quotes."
+                ),
+            )
+
     page = FbPage(
         page_id=page_id,
         page_name=req.page_name.strip(),
         page_url=req.page_url.strip(),
         method=req.method,
         session_dir=session_dir,
-        access_token_enc=encrypt_secret(req.access_token.strip()) if req.access_token else "",
+        access_token_enc=encrypt_secret(raw_token) if raw_token else "",
         is_default=1 if req.is_default or db.query(FbPage).count() == 0 else 0,
     )
     db.add(page)

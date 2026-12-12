@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     # Image providers
     hf_token: str = ""
     horde_key: str = "0000000000"
+    pollinations_api_key: str = ""
     local_sd_url: str = "http://127.0.0.1:7860"
 
     # Optional LLMs

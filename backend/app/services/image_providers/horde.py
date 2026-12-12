@@ -1,16 +1,21 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import time
 from typing import Any
 import httpx
 
 from app.config import settings
 from app.services.image_providers.base import ImageProvider
 
+logger = logging.getLogger(__name__)
+_horde_cooldown_until: float = 0.0
+
 
 class StableHordeProvider(ImageProvider):
     name = "stable_horde"
-    BASE_URL = "https://stablehorde.net/api/v2"
+    BASE_URL = "https://aihorde.net/api/v2"
 
     async def generate(
         self,
@@ -21,14 +26,18 @@ class StableHordeProvider(ImageProvider):
         seed: int,
         **meta: Any,
     ) -> bytes:
+        global _horde_cooldown_until
         api_key = (settings.horde_key or "0000000000").strip()
+        if time.monotonic() < _horde_cooldown_until:
+            raise RuntimeError("AI Horde paused after HTTP 401/403 (set free HORDE_KEY from aihorde.net/register)")
+
         # AI Horde prefers multiples of 64, <= 768 for anonymous free workers
         w = max(512, min(768, (width // 64) * 64))
         h = max(512, min(768, (height // 64) * 64))
 
         headers = {
             "apikey": api_key,
-            "Client-Agent": "DevotionalPostStudio:1.0:local",
+            "Client-Agent": "DevotionalPostStudio:1.0:https://github.com/GaneshKumarGit12/DevotionalFacebookPost",
         }
         payload = {
             "prompt": f"{prompt} ### {negative}",
@@ -45,6 +54,9 @@ class StableHordeProvider(ImageProvider):
         }
         async with httpx.AsyncClient(timeout=20.0) as client:
             sub = await client.post(f"{self.BASE_URL}/generate/async", headers=headers, json=payload)
+            if sub.status_code in (401, 403):
+                _horde_cooldown_until = time.monotonic() + 1800
+                logger.info("AI Horde returned HTTP %s; pausing for 30m (set free HORDE_KEY from aihorde.net).", sub.status_code)
             sub.raise_for_status()
             job_id = sub.json().get("id")
             if not job_id:
