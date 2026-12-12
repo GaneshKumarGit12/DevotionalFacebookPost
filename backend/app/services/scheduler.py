@@ -1351,9 +1351,12 @@ async def _auto_cycle_worker() -> None:
             finally:
                 db.close()
 
-            # Trigger non-blocking isolated multi-source background pre-fetch whenever major deities run low
-            # (never disturbs active posting!)
-            await _run_background_prefetch()
+            # Only trigger background pre-fetch when we are NOT about to run inline regeneration right below
+            will_regen_now = (next_post is None) or (
+                _auto_cycle.posted_in_cycle >= _auto_cycle.batch_size and scheduled_count < _auto_cycle.batch_size
+            )
+            if not will_regen_now:
+                await _run_background_prefetch()
 
             # If cycle finished 10 posts AND we already have >= batch_size diverse posts queued, advance cycle cleanly
             # without piling duplicate/extra batches ahead of the existing queue!
@@ -1400,19 +1403,23 @@ async def _auto_cycle_worker() -> None:
                     )
                     _monitor.log(_auto_cycle.note)
                     try:
+                        from app.config import settings as _cfg
                         from app.services.free_sources_downloader import (
                             DEFAULT_SOURCES,
                             find_deities_needing_fresh_images,
                             run_free_sources_download_job,
                         )
 
-                        needing = find_deities_needing_fresh_images(max_deities=14)
+                        dl_max = 4 if _cfg.low_memory_mode else 14
+                        dl_per = 1 if _cfg.low_memory_mode else 2
+                        dl_sources = ["unsplash", "wikimedia"] if _cfg.low_memory_mode else list(DEFAULT_SOURCES)
+                        needing = find_deities_needing_fresh_images(max_deities=dl_max)
                         await run_free_sources_download_job(
-                            sources=list(DEFAULT_SOURCES),
-                            use_live_browser=True,
+                            sources=dl_sources,
+                            use_live_browser=not _cfg.low_memory_mode,
                             show_browser=False,
                             target_format=_auto_cycle.size,
-                            images_per_deity=2,
+                            images_per_deity=dl_per,
                             only_missing=False,
                             deity_ids=needing or None,
                         )
@@ -1816,15 +1823,22 @@ def start_scheduler() -> None:
             f"Background Scheduler started (polls every {POLL_INTERVAL_SECONDS}s + 10m isolated 3-URL pre-fetch)."
         )
 
-    # Automatically resume persisted Auto-Cycle across restarts if it was enabled!
+    # Automatically resume persisted Auto-Cycle across restarts after a brief 15s grace delay
+    # so cloud health checks (/api/health) always succeed cleanly before background work begins.
     try:
         if _load_auto_cycle_state() and (_auto_cycle_task is None or _auto_cycle_task.done()):
             _monitor.log(
-                f"Auto-resuming persisted Auto-Cycle #{_auto_cycle.cycle_number} "
+                f"Auto-resuming persisted Auto-Cycle #{_auto_cycle.cycle_number} in 15s "
                 f"({_auto_cycle.posted_in_cycle}/{_auto_cycle.batch_size}, {_auto_cycle.pacing_minutes}m delay, "
                 f"cap={_auto_cycle.daily_post_cap}/day)..."
             )
-            _auto_cycle_task = asyncio.create_task(_auto_cycle_worker())
+
+            async def _delayed_auto_cycle_resume() -> None:
+                await asyncio.sleep(15)
+                if _auto_cycle.enabled:
+                    await _auto_cycle_worker()
+
+            _auto_cycle_task = asyncio.create_task(_delayed_auto_cycle_resume())
     except Exception as exc:
         logger.warning("Auto-Cycle startup resume skipped: %s", exc)
 

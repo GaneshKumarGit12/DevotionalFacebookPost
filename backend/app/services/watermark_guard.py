@@ -59,6 +59,8 @@ def release_ocr_engine() -> None:
 
 def _get_ocr_engine() -> Any:
     global _ocr_engine, _ocr_unavailable
+    if settings.low_memory_mode and not settings.enable_ocr_in_low_memory:
+        return None
     if _ocr_unavailable:
         return None
     if _ocr_engine is not None:

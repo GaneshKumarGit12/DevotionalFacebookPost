@@ -1116,6 +1116,10 @@ def _process_and_save_image(
     deduplicates across all 4 layers, saves to E:\\DevotionalImages\\<Folder>, and logs credit.
     Returns saved_item dict OR a skip reason string: 'small'|'bw'|'blurry'|'duplicate'|'error'.
     """
+    # Reject oversized raw payloads (>8 MB) before decoding to protect 512 MB cloud RAM
+    if len(raw_bytes) > 8 * 1024 * 1024:
+        return "small"
+
     # Check raw bytes SHA-256 against all known hashes BEFORE doing expensive image refinement
     raw_sha = compute_sha256(raw_bytes)
     if raw_sha in known_shas:
@@ -1126,10 +1130,15 @@ def _process_and_save_image(
             opened.load()
             if min(opened.size) < MIN_FREE_SOURCE_EDGE:
                 return "small"
+            # Downscale huge 4K/6K photos before RGB conversion to avoid 70+ MB uncompressed RAM spikes
+            if max(opened.size) > 1600:
+                opened.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
             if opened.mode in ("RGBA", "LA") or ("transparency" in opened.info):
                 rgba = opened.convert("RGBA")
                 ivory_bg = Image.new("RGBA", rgba.size, (252, 248, 240, 255))
                 rgb = Image.alpha_composite(ivory_bg, rgba).convert("RGB")
+                rgba.close()
+                ivory_bg.close()
             else:
                 rgb = opened.convert("RGB")
     except Exception:
@@ -1282,6 +1291,36 @@ async def run_free_sources_download_job(
 
 
 async def _run_free_sources_download_job_inner(
+    *,
+    sources: list[str] | None = None,
+    use_live_browser: bool = True,
+    show_browser: bool = True,
+    target_format: str = "1080x1350",
+    images_per_deity: int = 2,
+    only_missing: bool = True,
+    deity_ids: list[str] | None = None,
+    save_dir: Path | None = None,
+) -> dict[str, Any]:
+    global _active_job
+
+    # Strict single-flight guard: NEVER allow two download jobs to run concurrently on 512 MB RAM!
+    if _download_lock.locked():
+        return _active_job.to_dict()
+
+    async with _download_lock:
+        return await _run_free_sources_download_job_locked(
+            sources=sources,
+            use_live_browser=use_live_browser,
+            show_browser=show_browser,
+            target_format=target_format,
+            images_per_deity=images_per_deity,
+            only_missing=only_missing,
+            deity_ids=deity_ids,
+            save_dir=save_dir,
+        )
+
+
+async def _run_free_sources_download_job_locked(
     *,
     sources: list[str] | None = None,
     use_live_browser: bool = True,

@@ -66,6 +66,10 @@ class Settings(BaseSettings):
         os.environ.get("RENDER", "").lower() == "true"
         or os.environ.get("LOW_MEMORY_MODE", "").lower() == "true"
     )
+    # On 512 MB cloud containers, loading RapidOCR ONNX Runtime C++ arenas inside Uvicorn
+    # can push RSS past 512 MB; disable in-process ONNX by default in low_memory_mode
+    # (visual corner-logo, frame-mockup, and URL/license watermark guards remain active).
+    enable_ocr_in_low_memory: bool = False
 
     # Server
     backend_port: int = 8000
