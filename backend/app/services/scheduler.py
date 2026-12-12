@@ -1420,7 +1420,7 @@ async def _auto_cycle_worker() -> None:
 
                         dl_max = 4 if _cfg.low_memory_mode else 14
                         dl_per = 1 if _cfg.low_memory_mode else 2
-                        dl_sources = ["wikimedia", "unsplash"] if _cfg.low_memory_mode else list(DEFAULT_SOURCES)
+                        dl_sources = ["bing_images", "wikimedia", "unsplash"] if _cfg.low_memory_mode else list(DEFAULT_SOURCES)
                         needing = find_deities_needing_fresh_images(max_deities=dl_max)
                         await run_free_sources_download_job(
                             sources=dl_sources,
@@ -1696,6 +1696,16 @@ def update_auto_cycle_settings(
         changed = True
     if pacing_minutes is not None:
         _auto_cycle.pacing_minutes = max(5, min(120, pacing_minutes))
+        # If currently sleeping between posts with a longer remaining delay, clamp it to the new delay
+        if _auto_cycle.status == "waiting_delay" and _auto_cycle.next_post_at_utc is not None:
+            now_utc = datetime.now(timezone.utc)
+            max_deadline = now_utc + timedelta(minutes=_auto_cycle.pacing_minutes)
+            if _auto_cycle.next_post_at_utc > max_deadline:
+                _auto_cycle.next_post_at_utc = max_deadline
+            _auto_cycle.note = (
+                f"Cycle #{_auto_cycle.cycle_number} ({_auto_cycle.posted_in_cycle}/{_auto_cycle.batch_size} posted) • "
+                f"FB Anti-Spam Pacing: waiting {_auto_cycle.pacing_minutes}m before next Lord post..."
+            )
         changed = True
     if auto_regenerate is not None:
         _auto_cycle.auto_regenerate = auto_regenerate

@@ -24,6 +24,7 @@ Features:
 
 import asyncio
 import hashlib
+import html as html_lib
 import io
 import json
 import logging
@@ -788,6 +789,65 @@ async def _extract_candidates_playwright(
     return filtered, False
 
 
+async def _extract_candidates_bing_http(
+    client: httpx.AsyncClient,
+    query: str,
+    max_items: int = 24,
+    page_num: int = 1,
+) -> list[dict[str, str]]:
+    """Pure-HTTP Bing Images extractor (zero Chromium, <5 MB RAM) for Render 512 MB cloud mode."""
+    first = 1 + max(0, page_num - 1) * 24
+    try:
+        resp = await client.get(
+            "https://www.bing.com/images/async",
+            params={"q": query, "first": str(first), "count": str(min(30, max_items)), "mmasync": "1"},
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                ),
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+            timeout=18.0,
+        )
+        if resp.status_code != 200 or not resp.text:
+            return []
+        body = resp.text
+    except Exception:
+        return []
+
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    # Bing embeds per-card JSON inside `m="{...}"` attribute on `<a class="iusc" ...>`
+    for raw_m in re.findall(r'\bm="(\{[^"]+?\})"', body):
+        try:
+            meta = json.loads(html_lib.unescape(raw_m))
+        except Exception:
+            continue
+        murl = str(meta.get("murl") or "").strip()
+        if not murl or murl in seen or not is_free_unwatermarked_url(murl, "bing_images"):
+            continue
+        seen.add(murl)
+        purl = str(meta.get("purl") or "https://www.bing.com/images")
+        title = str(meta.get("t") or meta.get("desc") or "").strip()
+        out.append(
+            {
+                "url": murl,
+                "fallback_url": str(meta.get("turl") or murl),
+                "alt": title,
+                "title": title,
+                "page_url": purl,
+                "source_id": "bing_images",
+                "license": "Bing Images Devotional Search",
+                "author": "Web Devotional Art",
+            }
+        )
+        if len(out) >= max_items:
+            break
+    return out
+
+
 async def _extract_candidates_unsplash_http(
     client: httpx.AsyncClient,
     query: str,
@@ -1361,14 +1421,14 @@ async def _run_free_sources_download_job_inner(
         )
     )
     if settings.low_memory_mode:
-        # Zero-Chromium HTTP mode for 512 MB cloud servers (Render): prioritize Wikimedia Commons
-        # (Public Domain / CC-BY museum-grade Indian devotional art) + Unsplash JSON without Chromium.
-        http_sources = [s for s in ("wikimedia", "unsplash") if s in FREE_SOURCE_CATALOG]
+        # Zero-Chromium HTTP mode for 512 MB cloud servers (Render): prioritize Bing Images HTTP
+        # (vibrant HD devotional artwork + Pixabay CDN results) + Wikimedia Commons + Unsplash.
+        http_sources = [s for s in ("bing_images", "wikimedia", "unsplash") if s in FREE_SOURCE_CATALOG]
         selected_sources = list(dict.fromkeys([*http_sources, *selected_sources]))
         _active_job.sources = selected_sources
         _active_job.use_live_browser = False
         _active_job.log(
-            "Low-memory cloud mode active (Render 512 MB): using zero-Chromium HTTP fetch (Wikimedia Commons + Unsplash)."
+            "Low-memory cloud mode active (Render 512 MB): using zero-Chromium HTTP fetch (Bing Images HD + Wikimedia Commons)."
         )
 
     try:
@@ -1461,6 +1521,13 @@ async def _run_free_sources_download_job_inner(
                                     f"Bot/human verification gate detected on {FREE_SOURCE_CATALOG[source_id]['label']} — skipping honestly without bypassing."
                                 )
                                 continue
+                        elif source_id == "bing_images":
+                            _active_job.log(
+                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] HTTP Query '{active_query}' (p.{page_num})"
+                            )
+                            candidates = await _extract_candidates_bing_http(
+                                http_client, active_query, max_items=24, page_num=page_num
+                            )
 
                         if source_id == "bing_images" and page_num < 3 and candidates:
                             cursors[cur_key] = {"page": page_num + 1, "q_idx": q_idx}
@@ -1813,7 +1880,7 @@ def start_smart_prefetch_latest(
         needing = [s[1] for s in DEITY_FREE_SPECS[:max_d]]
 
     prefetch_sources = (
-        ["wikimedia", "unsplash"] if settings.low_memory_mode else list(DEFAULT_SOURCES)
+        ["bing_images", "wikimedia", "unsplash"] if settings.low_memory_mode else list(DEFAULT_SOURCES)
     )
     return start_background_download(
         sources=prefetch_sources,

@@ -846,6 +846,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
                 <option value={15}>15 min FB Policy Delay</option>
                 <option value={20}>20 min FB Policy Delay</option>
                 <option value={30}>30 min FB Policy Delay</option>
+                <option value={35}>35 min FB Policy Delay</option>
                 <option value={45}>45 min FB Policy Delay</option>
                 <option value={60}>60 min FB Policy Delay</option>
               </select>
@@ -2064,106 +2065,120 @@ export function SchedulePage({ pages }: SchedulePageProps) {
         </section>
 
         <section className="lg:col-span-5 studio-card p-5 space-y-4">
-          <h2 className="text-base font-bold text-[#0F2442]">Scheduled &amp; Publishing Queue</h2>
-
-          {postsLoading ? (
-            <div className="h-40 animate-pulse bg-[#F5FAFF] rounded-xl" />
-          ) : posts.length === 0 ? (
-            <div className="py-10 text-center text-sm text-[#5C728D] bg-[#F7FBFF] rounded-xl border border-dashed border-[#CBE0F5]">
-              No scheduled posts yet. Generate a 10-Lord batch above and click Approve All.
-            </div>
-          ) : (
-            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1 sky-scroll">
-              {posts.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-3 rounded-xl border border-[#E2EEF9] bg-[#F9FCFF] flex items-center gap-3"
-                >
-                  {p.image_url ? (
-                    <img
-                      src={p.image_url}
-                      alt={p.deity_name}
-                      className="w-12 h-12 rounded-lg object-cover border border-[#D8E9FA] shrink-0"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 rounded-lg bg-[#EAF5FF] flex items-center justify-center text-[#0B6BCB] font-mantra shrink-0">
-                      ॐ
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#0F2442] truncate">{p.deity_name}</p>
-                      <span
-                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                          p.status === "posted"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : p.status === "scheduled"
-                            ? "bg-[#E8F4FD] text-[#0B6BCB]"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {p.status}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#5C728D] truncate mt-0.5">
-                      {p.page_name} •{" "}
-                      {p.scheduled_at
-                        ? new Date(p.scheduled_at).toLocaleString("en-IN", {
-                            timeZone: "Asia/Kolkata",
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          }) + " IST"
-                        : p.posted_at
-                        ? new Date(p.posted_at).toLocaleString("en-IN", {
-                            timeZone: "Asia/Kolkata",
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          }) + " IST"
-                        : "Pending"}
-                    </p>
-                    {p.error && (
-                      <p className="text-[11px] text-rose-600 truncate mt-0.5">{p.error}</p>
-                    )}
-                  </div>
-                  {(p.status === "scheduled" || p.status === "failed") && (
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        disabled={
-                          runScheduleNowMutation.isPending ||
-                          schedulerLive?.active_run?.status === "running"
-                        }
-                        onClick={() => runScheduleNowMutation.mutate({ mode: "run_next", post_id: p.id })}
-                        title={
-                          p.status === "failed"
-                            ? "Retry publishing this failed post now"
-                            : "Start Schedule Run Now for this post"
-                        }
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold disabled:opacity-50 cursor-pointer ${
-                          p.status === "failed"
-                            ? "bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200"
-                            : "bg-[#E8F4FD] hover:bg-[#D5EBFD] text-[#0B6BCB]"
-                        }`}
-                      >
-                        <Play className="w-3 h-3 fill-current" />
-                        {p.status === "failed" ? "Retry Now" : "Run Now"}
-                      </button>
-                      {p.status === "scheduled" && (
-                        <button
-                          type="button"
-                          onClick={() => cancelScheduledMutation.mutate(p.id)}
-                          title="Cancel scheduled post"
-                          className="p-1.5 rounded-lg text-[#5C728D] hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <XCircle className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  )}
+          {(() => {
+            const activeQueuePosts = posts.filter(
+              (p) => p.status === "scheduled" || p.status === "pending" || p.status === "failed"
+            );
+            const completedCount = posts.filter((p) => p.status === "posted").length;
+            return (
+              <>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="text-base font-bold text-[#0F2442]">
+                    Scheduled &amp; Publishing Queue
+                  </h2>
+                  <span className="text-[11px] font-semibold text-[#5A87B8]">
+                    {activeQueuePosts.length} queued
+                    {completedCount > 0 ? ` • ${completedCount} published (moved to History)` : ""}
+                  </span>
                 </div>
-              ))}
-            </div>
-          )}
+
+                {postsLoading ? (
+                  <div className="h-40 animate-pulse bg-[#F5FAFF] rounded-xl" />
+                ) : activeQueuePosts.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-[#5C728D] bg-[#F7FBFF] rounded-xl border border-dashed border-[#CBE0F5]">
+                    {completedCount > 0
+                      ? `All ${completedCount} post(s) have already been published to Facebook! View them in History — Auto-Cycle will generate the next batch automatically.`
+                      : "No scheduled posts yet. Generate a 10-Lord batch above and click Approve All."}
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1 sky-scroll">
+                    {activeQueuePosts.map((p) => (
+                      <div
+                        key={p.id}
+                        className="p-3 rounded-xl border border-[#E2EEF9] bg-[#F9FCFF] flex items-center gap-3"
+                      >
+                        {p.image_url ? (
+                          <img
+                            src={p.image_url}
+                            alt={p.deity_name}
+                            className="w-12 h-12 rounded-lg object-cover border border-[#D8E9FA] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg bg-[#EAF5FF] flex items-center justify-center text-[#0B6BCB] font-mantra shrink-0">
+                            ॐ
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-[#0F2442] truncate">{p.deity_name}</p>
+                            <span
+                              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                                p.status === "scheduled"
+                                  ? "bg-[#E8F4FD] text-[#0B6BCB]"
+                                  : p.status === "failed"
+                                  ? "bg-rose-50 text-rose-700"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {p.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#5C728D] truncate mt-0.5">
+                            {p.page_name} •{" "}
+                            {p.scheduled_at
+                              ? new Date(p.scheduled_at).toLocaleString("en-IN", {
+                                  timeZone: "Asia/Kolkata",
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                }) + " IST"
+                              : "Pending"}
+                          </p>
+                          {p.error && (
+                            <p className="text-[11px] text-rose-600 truncate mt-0.5">{p.error}</p>
+                          )}
+                        </div>
+                        {(p.status === "scheduled" || p.status === "failed") && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={
+                                runScheduleNowMutation.isPending ||
+                                schedulerLive?.active_run?.status === "running"
+                              }
+                              onClick={() => runScheduleNowMutation.mutate({ mode: "run_next", post_id: p.id })}
+                              title={
+                                p.status === "failed"
+                                  ? "Retry publishing this failed post now"
+                                  : "Start Schedule Run Now for this post"
+                              }
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold disabled:opacity-50 cursor-pointer ${
+                                p.status === "failed"
+                                  ? "bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200"
+                                  : "bg-[#E8F4FD] hover:bg-[#D5EBFD] text-[#0B6BCB]"
+                              }`}
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              {p.status === "failed" ? "Retry Now" : "Run Now"}
+                            </button>
+                            {p.status === "scheduled" && (
+                              <button
+                                type="button"
+                                onClick={() => cancelScheduledMutation.mutate(p.id)}
+                                title="Cancel scheduled post"
+                                className="p-1.5 rounded-lg text-[#5C728D] hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              >
+                                <XCircle className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </section>
       </div>
     </div>
