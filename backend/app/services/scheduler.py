@@ -1147,7 +1147,8 @@ def _count_posted_today_ist(db) -> int:
         else:
             session_start_ist = now_ist.replace(hour=0, minute=0, second=0, microsecond=0)
     else:
-        session_start_ist = now_ist.replace(hour=0, minute=0, second=0, microsecond=0)
+        # Same-day active window (e.g., today-only 1:10 PM – 8:00 PM IST): count posts since THIS window's start!
+        session_start_ist = now_ist.replace(hour=sh, minute=sm, second=0, microsecond=0)
 
     session_start_utc = session_start_ist.astimezone(timezone.utc).replace(tzinfo=None)
     return (
