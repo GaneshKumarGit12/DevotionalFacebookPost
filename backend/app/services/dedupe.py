@@ -73,6 +73,10 @@ def compute_center_dhash(img: Image.Image, hash_size: int = 8) -> str:
 _POSTED_EXTRA_HASH_CACHE: dict[str, tuple[str, str]] = {}
 
 
+def clear_hash_cache() -> None:
+    _POSTED_EXTRA_HASH_CACHE.clear()
+
+
 def _get_posted_extra_hashes(image_path: str) -> tuple[str, str]:
     key = Path(image_path).name if image_path else ""
     if not key:
@@ -86,7 +90,8 @@ def _get_posted_extra_hashes(image_path: str) -> tuple[str, str]:
         with Image.open(fp) as im:
             rgb = im.convert("RGB")
             res = (compute_mirror_dhash(rgb), compute_center_dhash(rgb))
-            if len(_POSTED_EXTRA_HASH_CACHE) > 2000:
+            rgb.close()
+            if len(_POSTED_EXTRA_HASH_CACHE) > 256:
                 _POSTED_EXTRA_HASH_CACHE.clear()
             _POSTED_EXTRA_HASH_CACHE[key] = res
             return res

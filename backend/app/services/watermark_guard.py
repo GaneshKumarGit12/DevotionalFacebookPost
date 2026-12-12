@@ -16,6 +16,7 @@ Detection layers:
      brand icons placed on plain corners and wall-frame product mockups.
 """
 
+import gc
 import io
 import logging
 import re
@@ -24,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps, ImageStat
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +44,19 @@ WATERMARK_KEYWORDS_PATTERN = re.compile(
 )
 
 
+def is_ocr_loaded() -> bool:
+    return _ocr_engine is not None
+
+
+def release_ocr_engine() -> None:
+    """Explicitly releases the RapidOCR ONNX Runtime session to free ~150-220 MiB RAM."""
+    global _ocr_engine
+    with _ocr_lock:
+        if _ocr_engine is not None:
+            _ocr_engine = None
+            gc.collect()
+
+
 def _get_ocr_engine() -> Any:
     global _ocr_engine, _ocr_unavailable
     if _ocr_unavailable:
@@ -53,7 +69,15 @@ def _get_ocr_engine() -> Any:
         try:
             from rapidocr_onnxruntime import RapidOCR
 
-            _ocr_engine = RapidOCR()
+            # Restrict ONNX Runtime to 1 thread in low-memory cloud containers (Render 512 MB)
+            # to avoid spawning multi-core thread arenas that bloat RSS.
+            if settings.low_memory_mode:
+                try:
+                    _ocr_engine = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
+                except TypeError:
+                    _ocr_engine = RapidOCR()
+            else:
+                _ocr_engine = RapidOCR()
             return _ocr_engine
         except Exception as exc:
             logger.warning("RapidOCR unavailable (%s); falling back to heuristic checks.", exc)
@@ -172,15 +196,20 @@ def detect_image_text_or_watermark(
     if engine is not None:
         import numpy as np
 
-        # Preserve full 1080x1350 resolution so small studio watermarks ('Stone', signatures) are caught
+        max_side = 900 if settings.low_memory_mode else 1440
         work = rgb
-        if max(work.size) > 1440:
+        copied_work = False
+        if max(work.size) > max_side:
             work = work.copy()
-            work.thumbnail((1440, 1440), Image.Resampling.LANCZOS)
+            copied_work = True
+            work.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
 
         orig_arr = np.array(work)
-        with _ocr_lock:
-            res_orig, _ = engine(orig_arr)
+        try:
+            with _ocr_lock:
+                res_orig, _ = engine(orig_arr)
+        finally:
+            del orig_arr
 
         strong_orig: list[dict[str, Any]] = []
         medium_orig: list[dict[str, Any]] = []
@@ -201,11 +230,15 @@ def detect_image_text_or_watermark(
                 medium_orig.append({"text": txt, "score": round(score, 2), "pass": "orig_med"})
 
         if strong_orig:
+            if copied_work:
+                work.close()
             detections.extend(strong_orig)
             sample = ", ".join(repr(d["text"]) for d in strong_orig[:4])
             return False, f"embedded_text_or_watermark: {sample}", detections
 
         if len(medium_orig) >= 2:
+            if copied_work:
+                work.close()
             detections.extend(medium_orig)
             sample = ", ".join(repr(d["text"]) for d in medium_orig[:4])
             return False, f"repeated_watermark_text: {sample}", detections
@@ -213,9 +246,17 @@ def detect_image_text_or_watermark(
         # Layer 2: High-contrast grayscale pass for translucent tiled watermarks
         gray_hi = ImageOps.autocontrast(work.convert("L"), cutoff=2)
         gray_hi = ImageEnhance.Contrast(gray_hi).enhance(2.2)
-        boost_arr = np.array(gray_hi.convert("RGB"))
-        with _ocr_lock:
-            res_boost, _ = engine(boost_arr)
+        boost_rgb = gray_hi.convert("RGB")
+        boost_arr = np.array(boost_rgb)
+        gray_hi.close()
+        boost_rgb.close()
+        if copied_work:
+            work.close()
+        try:
+            with _ocr_lock:
+                res_boost, _ = engine(boost_arr)
+        finally:
+            del boost_arr
 
         strong_boost: list[dict[str, Any]] = []
         medium_boost: list[dict[str, Any]] = []

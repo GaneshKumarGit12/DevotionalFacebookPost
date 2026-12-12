@@ -73,7 +73,24 @@ def favicon():
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "app": "Devotional Post Studio"}
+    from app.services.memory_guard import get_memory_stats
+
+    mem = get_memory_stats()
+    return {
+        "status": "ok",
+        "app": "Devotional Post Studio",
+        "memory_mb": mem["rss_mb"],
+        "peak_memory_mb": mem["peak_rss_mb"],
+        "low_memory_mode": mem["low_memory_mode"],
+        "ocr_loaded": mem["ocr_loaded"],
+    }
+
+
+@app.post("/api/health/gc")
+def trigger_memory_reclaim():
+    from app.services.memory_guard import reclaim_memory
+
+    return {"reclaimed": True, **reclaim_memory("manual_health_gc", release_ocr=True)}
 
 
 # Serve built frontend bundle when running in production unified mode

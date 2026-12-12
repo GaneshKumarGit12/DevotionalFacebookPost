@@ -1114,6 +1114,32 @@ def test_ephemeral_temp_media_cleanup_preserves_dedupe():
         db.close()
 
 
+def test_memory_guard_and_health_telemetry():
+    from app.services.memory_guard import get_memory_stats, reclaim_memory
+    from app.services.watermark_guard import is_ocr_loaded
+
+    with TestClient(app) as client:
+        h = client.get("/api/health")
+        assert h.status_code == 200
+        body = h.json()
+        assert body["status"] == "ok"
+        assert "memory_mb" in body
+        assert "peak_memory_mb" in body
+        assert "low_memory_mode" in body
+        assert "ocr_loaded" in body
+
+        gc_resp = client.post("/api/health/gc")
+        assert gc_resp.status_code == 200
+        gc_body = gc_resp.json()
+        assert gc_body["reclaimed"] is True
+        assert gc_body["ocr_loaded"] is False
+        assert is_ocr_loaded() is False
+
+    stats = reclaim_memory("test_check", release_ocr=True)
+    assert isinstance(stats["rss_mb"], float)
+    assert get_memory_stats()["ocr_loaded"] is False
+
+
 
 
 

@@ -60,6 +60,12 @@ class Settings(BaseSettings):
     # Automatically remove temporary downloaded & generated images after a verified Facebook publish
     # (permanent cryptographic + perceptual dedupe fingerprints remain in SQLite)
     ephemeral_media_cleanup: bool = True
+    # Low-memory mode (auto-enabled on Render 512 MB instances): disables headless Chromium in
+    # background pre-fetch, caps ONNX/OCR threads to 1, and auto-unloads OCR + trims heap after jobs.
+    low_memory_mode: bool = (
+        os.environ.get("RENDER", "").lower() == "true"
+        or os.environ.get("LOW_MEMORY_MODE", "").lower() == "true"
+    )
 
     # Server
     backend_port: int = 8000

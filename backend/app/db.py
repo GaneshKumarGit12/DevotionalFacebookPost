@@ -22,12 +22,23 @@ DATABASE_URL = _normalize_db_url(settings.database_url)
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 connect_args = {"check_same_thread": False} if IS_SQLITE else {}
 
-engine = create_engine(
-    DATABASE_URL,
-    connect_args=connect_args,
-    pool_pre_ping=not IS_SQLITE,
-    future=True,
-)
+engine_kwargs = {
+    "connect_args": connect_args,
+    "pool_pre_ping": not IS_SQLITE,
+    "future": True,
+}
+if not IS_SQLITE:
+    # Tight connection pool for Render 256 MB Postgres (0.1c-256mb) & 512 MB Web Service
+    engine_kwargs.update(
+        {
+            "pool_size": 2,
+            "max_overflow": 2,
+            "pool_recycle": 300,
+            "pool_timeout": 15,
+        }
+    )
+
+engine = create_engine(DATABASE_URL, **engine_kwargs)
 
 
 @event.listens_for(engine, "connect")

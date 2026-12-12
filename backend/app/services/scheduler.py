@@ -1460,6 +1460,12 @@ async def _auto_cycle_worker() -> None:
                     continue
                 finally:
                     db.close()
+                    try:
+                        from app.services.memory_guard import reclaim_memory
+
+                        reclaim_memory("auto_cycle_regen_complete", release_ocr=True)
+                    except Exception:
+                        pass
 
                 # Small breather after regeneration before picking the first post of the new cycle
                 if not await _sleep_interruptible(5, is_pacing_delay=False):
@@ -1492,6 +1498,12 @@ async def _auto_cycle_worker() -> None:
                         res = {"status": "skipped"}
                 finally:
                     db.close()
+                    try:
+                        from app.services.memory_guard import reclaim_memory
+
+                        reclaim_memory("auto_cycle_post_complete", release_ocr=True)
+                    except Exception:
+                        pass
 
             if not _auto_cycle.enabled:
                 break

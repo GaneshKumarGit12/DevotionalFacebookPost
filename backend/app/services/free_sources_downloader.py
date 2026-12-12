@@ -1343,10 +1343,24 @@ async def _run_free_sources_download_job_inner(
     ctx = None
     page = None
 
-    needs_browser = use_live_browser and any(
-        s in ("google_images", "bing_images", "pixabay_images", "pixabay_photos", "unsplash")
-        for s in selected_sources
+    needs_browser = (
+        not settings.low_memory_mode
+        and use_live_browser
+        and any(
+            s in ("google_images", "bing_images", "pixabay_images", "pixabay_photos", "unsplash")
+            for s in selected_sources
+        )
     )
+    if settings.low_memory_mode:
+        # Zero-Chromium HTTP mode for 512 MB cloud servers (Render): ensure HTTP-capable sources
+        # (Unsplash JSON API & Wikimedia Commons API) are always included without launching Chromium.
+        http_sources = [s for s in ("unsplash", "wikimedia") if s in FREE_SOURCE_CATALOG]
+        selected_sources = list(dict.fromkeys([*http_sources, *selected_sources]))
+        _active_job.sources = selected_sources
+        _active_job.use_live_browser = False
+        _active_job.log(
+            "Low-memory cloud mode active (Render 512 MB): using zero-Chromium HTTP fetch (Unsplash + Wikimedia)."
+        )
 
     try:
         if needs_browser and async_playwright is not None:
@@ -1669,6 +1683,8 @@ async def _run_free_sources_download_job_inner(
                         saved_for_deity += 1
                         _active_job.saved += 1
                         _active_job.saved_items.append(res)
+                        if len(_active_job.saved_items) > 40:
+                            _active_job.saved_items = _active_job.saved_items[-40:]
                         _active_job.log(
                             f"Saved {res['filename']} ({res['source_label']}, sharpness {res['sharpness']})"
                         )
@@ -1710,6 +1726,13 @@ async def _run_free_sources_download_job_inner(
                 await pw.stop()
             except Exception:
                 pass
+        # Always unload RapidOCR & trim glibc heap after download jobs to prevent 512 MB OOM
+        try:
+            from app.services.memory_guard import reclaim_memory
+
+            reclaim_memory("free_sources_download_complete", release_ocr=True)
+        except Exception:
+            pass
 
 
 def start_background_download(
@@ -1773,17 +1796,22 @@ def start_smart_prefetch_latest(
     if _download_lock.locked() or (_active_job.status == "running" and _active_task and not _active_task.done()):
         return _active_job.to_dict()
 
-    needing = find_deities_needing_fresh_images(max_deities=14)
+    max_d = 6 if settings.low_memory_mode else 14
+    per_d = 1 if settings.low_memory_mode else images_per_deity
+    needing = find_deities_needing_fresh_images(max_deities=max_d)
     if not needing:
         # Rotate across all major deities to build buffer even ahead of exhaustion
-        needing = [s[1] for s in DEITY_FREE_SPECS[:10]]
+        needing = [s[1] for s in DEITY_FREE_SPECS[:max_d]]
 
+    prefetch_sources = (
+        ["unsplash", "wikimedia"] if settings.low_memory_mode else list(DEFAULT_SOURCES)
+    )
     return start_background_download(
-        sources=list(DEFAULT_SOURCES),
-        use_live_browser=True,
-        show_browser=show_browser,
+        sources=prefetch_sources,
+        use_live_browser=not settings.low_memory_mode,
+        show_browser=False if settings.low_memory_mode else show_browser,
         target_format=target_format,
-        images_per_deity=images_per_deity,
+        images_per_deity=per_d,
         only_missing=False,
         deity_ids=needing,
     )
