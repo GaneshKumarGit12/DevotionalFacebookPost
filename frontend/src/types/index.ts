@@ -278,6 +278,10 @@ export interface SchedulerLiveState {
     enabled: boolean;
     start_ist: string;
     end_ist: string;
+    normal_start_ist?: string;
+    normal_end_ist?: string;
+    override_date_ist?: string;
+    override_active?: boolean;
     label: string;
     is_active_now: boolean;
     next_start_ist: string;
@@ -295,6 +299,12 @@ export interface SchedulerLiveState {
     auto_shutdown_at_window_end?: boolean;
     window_start_ist?: string;
     window_end_ist?: string;
+    normal_window_start_ist?: string;
+    normal_window_end_ist?: string;
+    override_date_ist?: string;
+    override_start_ist?: string;
+    override_end_ist?: string;
+    override_active?: boolean;
     window_label?: string;
     window_active_now?: boolean;
     auto_regenerate: boolean;

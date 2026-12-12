@@ -148,29 +148,109 @@ def _fmt_hhmm_12h(hour: int, minute: int) -> str:
     return f"{h12}:{minute:02d} {suffix} IST"
 
 
-def _get_window_bounds() -> tuple[int, int, int, int]:
-    sh, sm = _parse_hhmm(_auto_cycle.window_start_ist, IST_WINDOW_START_HOUR, IST_WINDOW_START_MINUTE)
-    eh, em = _parse_hhmm(_auto_cycle.window_end_ist, IST_WINDOW_END_HOUR, IST_WINDOW_END_MINUTE)
-    return sh, sm, eh, em
-
-
-def _get_window_display_label() -> str:
-    sh, sm, eh, em = _get_window_bounds()
-    start_str = _fmt_hhmm_12h(sh, sm)
-    end_str = _fmt_hhmm_12h(eh, em)
-    if (sh * 60 + sm) > (eh * 60 + em):
-        return f"{start_str} – Next Day {end_str}"
-    return f"{start_str} – {end_str}"
-
-
-def _get_next_ist_window_start(now_utc: datetime) -> datetime:
-    """Returns the next active window start timestamp (default 10:00 PM IST) in UTC."""
-    sh, sm, _eh, _em = _get_window_bounds()
+def resolve_effective_ist_window(
+    now_utc: datetime,
+    *,
+    normal_start_ist: str,
+    normal_end_ist: str,
+    override_date_ist: str = "",
+    override_start_ist: str = "",
+    override_end_ist: str = "",
+) -> dict[str, Any]:
+    """
+    Resolves the active IST scheduler window for `now_utc`.
+    - When a temporary single-day override is set (`override_date_ist` = YYYY-MM-DD,
+      `override_start_ist`, `override_end_ist`), it is active ONLY on that IST calendar
+      date BEFORE `override_end_ist`.
+    - As soon as `override_end_ist` is reached on that date (or on any later date),
+      `override_expired` becomes True and the effective window automatically reverts
+      to the permanent normal schedule (default 10:00 PM IST – Next Day 10:00 AM IST).
+    """
+    if now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=timezone.utc)
     now_ist = now_utc.astimezone(IST)
+    today_str = now_ist.strftime("%Y-%m-%d")
+    now_mins = now_ist.hour * 60 + now_ist.minute
+
+    nsh, nsm = _parse_hhmm(normal_start_ist, IST_WINDOW_START_HOUR, IST_WINDOW_START_MINUTE)
+    neh, nem = _parse_hhmm(normal_end_ist, IST_WINDOW_END_HOUR, IST_WINDOW_END_MINUTE)
+
+    ov_date = (override_date_ist or "").strip()
+    ov_start = (override_start_ist or "").strip()
+    ov_end = (override_end_ist or "").strip()
+
+    use_override = False
+    override_expired = False
+
+    if ov_date and ov_start and ov_end:
+        osh, osm = _parse_hhmm(ov_start, nsh, nsm)
+        oeh, oem = _parse_hhmm(ov_end, neh, nem)
+        ov_end_mins = oeh * 60 + oem
+        if today_str == ov_date and now_mins < ov_end_mins:
+            use_override = True
+            sh, sm, eh, em = osh, osm, oeh, oem
+        elif today_str > ov_date or (today_str == ov_date and now_mins >= ov_end_mins):
+            override_expired = True
+            sh, sm, eh, em = nsh, nsm, neh, nem
+        else:
+            # Future override date — still use normal schedule until that date arrives
+            sh, sm, eh, em = nsh, nsm, neh, nem
+    else:
+        sh, sm, eh, em = nsh, nsm, neh, nem
+
+    start_label = _fmt_hhmm_12h(sh, sm)
+    end_label = _fmt_hhmm_12h(eh, em)
+    if (sh * 60 + sm) > (eh * 60 + em):
+        label = f"{start_label} – Next Day {end_label}"
+    else:
+        label = f"{start_label} – {end_label}"
+
+    active_now = is_within_ist_window(now_utc, start_hour=sh, start_minute=sm, end_hour=eh, end_minute=em)
+
     target_ist = now_ist.replace(hour=sh, minute=sm, second=0, microsecond=0)
     if now_ist >= target_ist:
         target_ist += timedelta(days=1)
-    return target_ist.astimezone(timezone.utc)
+
+    return {
+        "start_hour": sh,
+        "start_minute": sm,
+        "end_hour": eh,
+        "end_minute": em,
+        "start_ist": f"{sh:02d}:{sm:02d}",
+        "end_ist": f"{eh:02d}:{em:02d}",
+        "start_label": start_label,
+        "end_label": end_label,
+        "label": f"{label} (Today Only)" if use_override else label,
+        "is_active_now": active_now,
+        "is_override_active": use_override,
+        "override_expired": override_expired,
+        "next_start_utc": target_ist.astimezone(timezone.utc),
+    }
+
+
+def _get_effective_window(now_utc: datetime | None = None) -> dict[str, Any]:
+    return resolve_effective_ist_window(
+        now_utc or datetime.now(timezone.utc),
+        normal_start_ist=_auto_cycle.window_start_ist,
+        normal_end_ist=_auto_cycle.window_end_ist,
+        override_date_ist=_auto_cycle.override_date_ist,
+        override_start_ist=_auto_cycle.override_start_ist,
+        override_end_ist=_auto_cycle.override_end_ist,
+    )
+
+
+def _get_window_bounds(now_utc: datetime | None = None) -> tuple[int, int, int, int]:
+    eff = _get_effective_window(now_utc)
+    return eff["start_hour"], eff["start_minute"], eff["end_hour"], eff["end_minute"]
+
+
+def _get_window_display_label(now_utc: datetime | None = None) -> str:
+    return _get_effective_window(now_utc)["label"]
+
+
+def _get_next_ist_window_start(now_utc: datetime) -> datetime:
+    """Returns the next active window start timestamp (respecting any active today-only override) in UTC."""
+    return _get_effective_window(now_utc)["next_start_utc"]
 
 
 def _get_next_ist_day_start(now_utc: datetime) -> datetime:
@@ -192,6 +272,9 @@ class AutoCycleState:
     auto_shutdown_at_window_end: bool = True
     window_start_ist: str = f"{IST_WINDOW_START_HOUR:02d}:{IST_WINDOW_START_MINUTE:02d}"
     window_end_ist: str = f"{IST_WINDOW_END_HOUR:02d}:{IST_WINDOW_END_MINUTE:02d}"
+    override_date_ist: str = ""
+    override_start_ist: str = ""
+    override_end_ist: str = ""
     auto_regenerate: bool = True
     language: str = "Telugu"
     size: str = "1080x1350"
@@ -213,6 +296,9 @@ class AutoCycleState:
             "auto_shutdown_at_window_end": self.auto_shutdown_at_window_end,
             "window_start_ist": self.window_start_ist,
             "window_end_ist": self.window_end_ist,
+            "override_date_ist": self.override_date_ist,
+            "override_start_ist": self.override_start_ist,
+            "override_end_ist": self.override_end_ist,
             "auto_regenerate": self.auto_regenerate,
             "language": self.language,
             "size": self.size,
@@ -225,13 +311,17 @@ class AutoCycleState:
         rem_sec = 0
         cd_text = ""
         next_ist = ""
-        sh, sm, eh, em = _parse_hhmm(self.window_start_ist, IST_WINDOW_START_HOUR, IST_WINDOW_START_MINUTE) + _parse_hhmm(
-            self.window_end_ist, IST_WINDOW_END_HOUR, IST_WINDOW_END_MINUTE
+        eff = resolve_effective_ist_window(
+            now_utc,
+            normal_start_ist=self.window_start_ist,
+            normal_end_ist=self.window_end_ist,
+            override_date_ist=self.override_date_ist,
+            override_start_ist=self.override_start_ist,
+            override_end_ist=self.override_end_ist,
         )
-        start_label = _fmt_hhmm_12h(sh, sm)
-        end_label = _fmt_hhmm_12h(eh, em)
-        win_label = f"{start_label} – Next Day {end_label}" if (sh * 60 + sm) > (eh * 60 + em) else f"{start_label} – {end_label}"
-        win_active_now = is_within_ist_window(now_utc, start_hour=sh, start_minute=sm, end_hour=eh, end_minute=em)
+        start_label = eff["start_label"]
+        win_label = eff["label"]
+        win_active_now = eff["is_active_now"]
 
         if self.status == "paused_daily_cap":
             resume_utc = _get_next_ist_window_start(now_utc)
@@ -279,8 +369,14 @@ class AutoCycleState:
             "daily_post_cap": self.daily_post_cap,
             "respect_ist_window": self.respect_ist_window,
             "auto_shutdown_at_window_end": self.auto_shutdown_at_window_end,
-            "window_start_ist": f"{sh:02d}:{sm:02d}",
-            "window_end_ist": f"{eh:02d}:{em:02d}",
+            "window_start_ist": eff["start_ist"],
+            "window_end_ist": eff["end_ist"],
+            "normal_window_start_ist": self.window_start_ist,
+            "normal_window_end_ist": self.window_end_ist,
+            "override_date_ist": self.override_date_ist,
+            "override_start_ist": self.override_start_ist,
+            "override_end_ist": self.override_end_ist,
+            "override_active": eff["is_override_active"],
             "window_label": win_label,
             "window_active_now": win_active_now,
             "auto_regenerate": self.auto_regenerate,
@@ -337,6 +433,9 @@ def _load_auto_cycle_state() -> bool:
         eh, em = _parse_hhmm(data.get("window_end_ist"), IST_WINDOW_END_HOUR, IST_WINDOW_END_MINUTE)
         _auto_cycle.window_start_ist = f"{sh:02d}:{sm:02d}"
         _auto_cycle.window_end_ist = f"{eh:02d}:{em:02d}"
+        _auto_cycle.override_date_ist = str(data.get("override_date_ist", "") or "").strip()
+        _auto_cycle.override_start_ist = str(data.get("override_start_ist", "") or "").strip()
+        _auto_cycle.override_end_ist = str(data.get("override_end_ist", "") or "").strip()
         _auto_cycle.auto_regenerate = bool(data.get("auto_regenerate", True))
         _auto_cycle.language = str(data.get("language", "Telugu"))
         _auto_cycle.size = str(data.get("size", "1080x1350"))
@@ -1003,9 +1102,13 @@ def get_scheduler_live_state() -> dict[str, Any]:
         "logs": _monitor.logs[-25:],
         "active_window": {
             "enabled": _auto_cycle.respect_ist_window,
-            "start_ist": _auto_cycle.window_start_ist,
-            "end_ist": _auto_cycle.window_end_ist,
-            "label": _get_window_display_label(),
+            "start_ist": _get_effective_window(now)["start_ist"],
+            "end_ist": _get_effective_window(now)["end_ist"],
+            "normal_start_ist": _auto_cycle.window_start_ist,
+            "normal_end_ist": _auto_cycle.window_end_ist,
+            "override_date_ist": _auto_cycle.override_date_ist,
+            "override_active": _get_effective_window(now)["is_override_active"],
+            "label": _get_window_display_label(now),
             "is_active_now": _is_within_active_ist_window(now),
             "next_start_ist": _fmt_ist(_get_next_ist_window_start(now)),
         },
@@ -1120,13 +1223,29 @@ async def _auto_cycle_worker() -> None:
     try:
         while _auto_cycle.enabled:
             now_utc = datetime.now(timezone.utc)
-            sh, sm, _eh, _em = _get_window_bounds()
-            start_lbl = _fmt_hhmm_12h(sh, sm)
-            win_lbl = _get_window_display_label()
-
-            # 1. Respect configured IST active window (default 10:00 PM IST – Next Day 10:00 AM IST)
+            eff_win = _get_effective_window(now_utc)
             global _saw_active_window_this_run
-            active_window_now = _is_within_active_ist_window(now_utc)
+
+            # Automatically revert expired one-day schedule override back to the permanent normal schedule
+            if eff_win["override_expired"] and _auto_cycle.override_date_ist:
+                old_ov = f"{_auto_cycle.override_date_ist} {_auto_cycle.override_start_ist}–{_auto_cycle.override_end_ist} IST"
+                _auto_cycle.override_date_ist = ""
+                _auto_cycle.override_start_ist = ""
+                _auto_cycle.override_end_ist = ""
+                # Do NOT auto-terminate when transitioning from a today-only override back to tonight's normal window
+                _saw_active_window_this_run = False
+                _save_auto_cycle_state()
+                _monitor.log(
+                    f"Temporary override ({old_ov}) finished — automatically reverted to normal schedule "
+                    f"({_get_window_display_label(now_utc)})."
+                )
+                eff_win = _get_effective_window(now_utc)
+
+            start_lbl = eff_win["start_label"]
+            win_lbl = eff_win["label"]
+
+            # 1. Respect configured IST active window (today-only override or normal 10:00 PM – 10:00 AM IST)
+            active_window_now = eff_win["is_active_now"]
             if active_window_now:
                 _saw_active_window_this_run = True
 
@@ -1451,6 +1570,9 @@ def start_auto_cycle(
     auto_shutdown_at_window_end: bool = True,
     window_start_ist: str | None = None,
     window_end_ist: str | None = None,
+    override_date_ist: str | None = None,
+    override_start_ist: str | None = None,
+    override_end_ist: str | None = None,
     initial_posted_in_cycle: int | None = None,
 ) -> dict[str, Any]:
     global _auto_cycle_task
@@ -1460,6 +1582,20 @@ def start_auto_cycle(
     if window_end_ist is not None:
         eh, em = _parse_hhmm(window_end_ist, IST_WINDOW_END_HOUR, IST_WINDOW_END_MINUTE)
         _auto_cycle.window_end_ist = f"{eh:02d}:{em:02d}"
+    if override_date_ist is not None:
+        _auto_cycle.override_date_ist = override_date_ist.strip()
+    if override_start_ist is not None:
+        if override_start_ist.strip():
+            osh, osm = _parse_hhmm(override_start_ist, IST_WINDOW_START_HOUR, IST_WINDOW_START_MINUTE)
+            _auto_cycle.override_start_ist = f"{osh:02d}:{osm:02d}"
+        else:
+            _auto_cycle.override_start_ist = ""
+    if override_end_ist is not None:
+        if override_end_ist.strip():
+            oeh, oem = _parse_hhmm(override_end_ist, IST_WINDOW_END_HOUR, IST_WINDOW_END_MINUTE)
+            _auto_cycle.override_end_ist = f"{oeh:02d}:{oem:02d}"
+        else:
+            _auto_cycle.override_end_ist = ""
 
     if _auto_cycle.enabled and _auto_cycle_task and not _auto_cycle_task.done():
         # Update settings dynamically while active and wake sleeper
@@ -1511,6 +1647,9 @@ def update_auto_cycle_settings(
     auto_shutdown_at_window_end: bool | None = None,
     window_start_ist: str | None = None,
     window_end_ist: str | None = None,
+    override_date_ist: str | None = None,
+    override_start_ist: str | None = None,
+    override_end_ist: str | None = None,
 ) -> dict[str, Any]:
     changed = False
     if daily_post_cap is not None:
@@ -1535,6 +1674,23 @@ def update_auto_cycle_settings(
     if window_end_ist is not None:
         eh, em = _parse_hhmm(window_end_ist, IST_WINDOW_END_HOUR, IST_WINDOW_END_MINUTE)
         _auto_cycle.window_end_ist = f"{eh:02d}:{em:02d}"
+        changed = True
+    if override_date_ist is not None:
+        _auto_cycle.override_date_ist = override_date_ist.strip()
+        changed = True
+    if override_start_ist is not None:
+        if override_start_ist.strip():
+            osh, osm = _parse_hhmm(override_start_ist, IST_WINDOW_START_HOUR, IST_WINDOW_START_MINUTE)
+            _auto_cycle.override_start_ist = f"{osh:02d}:{osm:02d}"
+        else:
+            _auto_cycle.override_start_ist = ""
+        changed = True
+    if override_end_ist is not None:
+        if override_end_ist.strip():
+            oeh, oem = _parse_hhmm(override_end_ist, IST_WINDOW_END_HOUR, IST_WINDOW_END_MINUTE)
+            _auto_cycle.override_end_ist = f"{oeh:02d}:{oem:02d}"
+        else:
+            _auto_cycle.override_end_ist = ""
         changed = True
 
     if changed:

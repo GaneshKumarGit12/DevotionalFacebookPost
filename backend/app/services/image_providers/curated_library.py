@@ -46,5 +46,5 @@ class CuratedLibraryProvider(ImageProvider):
         ext_count = sum(1 for r in refs if r.source == "external_ref")
         loc_count = sum(1 for r in refs if r.source == "curated_library")
         if refs:
-            return True, f"{len(refs)} Bharat references ({ext_count} in E:\\DevotionalImages, {loc_count} in library)"
-        return True, "Drop authentic photos in E:\\DevotionalImages or media/library/"
+            return True, f"{len(refs)} Bharat references ({ext_count} server temp, {loc_count} curated library)"
+        return True, "Server-side online sources (Pixabay, Unsplash, Wikimedia) + curated library"

@@ -41,7 +41,7 @@ class BatchGenerateRequest(BaseModel):
 
 class ReferenceDownloadRequest(BaseModel):
     sources: list[str] = Field(
-        default_factory=lambda: ["google_images", "bing_images", "pixabay_photos", "unsplash", "pixabay_images"]
+        default_factory=lambda: ["pixabay_photos", "unsplash", "pixabay_images", "wikimedia", "bing_images", "google_images"]
     )
     use_live_browser: bool = True
     show_browser: bool = True
@@ -73,6 +73,9 @@ class AutoCycleStartRequest(BaseModel):
     auto_shutdown_at_window_end: bool = True
     window_start_ist: str = "22:00"
     window_end_ist: str = "10:00"
+    override_date_ist: str | None = None
+    override_start_ist: str | None = None
+    override_end_ist: str | None = None
     initial_posted_in_cycle: int | None = None
 
 
@@ -84,6 +87,9 @@ class AutoCycleUpdateRequest(BaseModel):
     auto_shutdown_at_window_end: bool | None = None
     window_start_ist: str | None = None
     window_end_ist: str | None = None
+    override_date_ist: str | None = None
+    override_start_ist: str | None = None
+    override_end_ist: str | None = None
 
 
 class PrefetchLatestRequest(BaseModel):
@@ -449,7 +455,7 @@ def _infer_source_badge(filename: str, source: str) -> str:
         return "Wikimedia"
     if source == "curated_library":
         return "Curated Temple Art"
-    return "E:\\DevotionalImages"
+    return "Server Temp Cache"
 
 
 def _resolve_reference_file(rel_path: str, source: str = "devotional_images") -> Path:
@@ -694,6 +700,9 @@ async def scheduler_start_auto_cycle(req: AutoCycleStartRequest):
         auto_shutdown_at_window_end=req.auto_shutdown_at_window_end,
         window_start_ist=req.window_start_ist,
         window_end_ist=req.window_end_ist,
+        override_date_ist=req.override_date_ist,
+        override_start_ist=req.override_start_ist,
+        override_end_ist=req.override_end_ist,
         initial_posted_in_cycle=req.initial_posted_in_cycle,
     )
 
@@ -717,6 +726,9 @@ async def scheduler_update_auto_cycle(req: AutoCycleUpdateRequest):
         auto_shutdown_at_window_end=req.auto_shutdown_at_window_end,
         window_start_ist=req.window_start_ist,
         window_end_ist=req.window_end_ist,
+        override_date_ist=req.override_date_ist,
+        override_start_ist=req.override_start_ist,
+        override_end_ist=req.override_end_ist,
     )
 
 

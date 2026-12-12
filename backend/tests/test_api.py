@@ -971,6 +971,149 @@ def test_facebook_composer_submit_status_classifier():
     assert closed_st["composer_open"] is False
 
 
+def test_one_day_schedule_override_and_auto_revert():
+    from datetime import datetime, timezone
+    from app.services.batch_engine import IST
+    from app.services.scheduler import resolve_effective_ist_window
+
+    def ist_utc(y: int, mo: int, d: int, h: int, m: int) -> datetime:
+        return datetime(y, mo, d, h, m, tzinfo=IST).astimezone(timezone.utc)
+
+    # Before 1:10 PM IST on override day (12:50 PM): override applies, waiting for 1:10 PM
+    pre = resolve_effective_ist_window(
+        ist_utc(2026, 12, 12, 12, 50),
+        normal_start_ist="22:00",
+        normal_end_ist="10:00",
+        override_date_ist="2026-12-12",
+        override_start_ist="13:10",
+        override_end_ist="20:00",
+    )
+    assert pre["is_override_active"] is True
+    assert pre["override_expired"] is False
+    assert pre["is_active_now"] is False
+    assert pre["start_ist"] == "13:10"
+    assert pre["end_ist"] == "20:00"
+
+    # During today's override (1:10 PM and 7:59 PM IST): active!
+    for hh, mm in ((13, 10), (15, 30), (19, 59)):
+        during = resolve_effective_ist_window(
+            ist_utc(2026, 12, 12, hh, mm),
+            normal_start_ist="22:00",
+            normal_end_ist="10:00",
+            override_date_ist="2026-12-12",
+            override_start_ist="13:10",
+            override_end_ist="20:00",
+        )
+        assert during["is_override_active"] is True
+        assert during["is_active_now"] is True
+
+    # At 8:00 PM IST today (20:00): override expires and automatically reverts to normal 22:00–10:00 IST!
+    after_8pm = resolve_effective_ist_window(
+        ist_utc(2026, 12, 12, 20, 0),
+        normal_start_ist="22:00",
+        normal_end_ist="10:00",
+        override_date_ist="2026-12-12",
+        override_start_ist="13:10",
+        override_end_ist="20:00",
+    )
+    assert after_8pm["is_override_active"] is False
+    assert after_8pm["override_expired"] is True
+    assert after_8pm["is_active_now"] is False
+    assert after_8pm["start_ist"] == "22:00"
+    assert after_8pm["end_ist"] == "10:00"
+
+    # At 10:00 PM IST tonight (22:00) and tomorrow morning (06:00): normal schedule is active!
+    tonight = resolve_effective_ist_window(
+        ist_utc(2026, 12, 12, 22, 0),
+        normal_start_ist="22:00",
+        normal_end_ist="10:00",
+        override_date_ist="2026-12-12",
+        override_start_ist="13:10",
+        override_end_ist="20:00",
+    )
+    assert tonight["is_override_active"] is False
+    assert tonight["is_active_now"] is True
+
+    next_day = resolve_effective_ist_window(
+        ist_utc(2026, 12, 13, 14, 0),
+        normal_start_ist="22:00",
+        normal_end_ist="10:00",
+        override_date_ist="2026-12-12",
+        override_start_ist="13:10",
+        override_end_ist="20:00",
+    )
+    assert next_day["is_override_active"] is False
+    assert next_day["is_active_now"] is False
+    assert next_day["start_ist"] == "22:00"
+
+
+def test_ephemeral_temp_media_cleanup_preserves_dedupe():
+    from PIL import Image as PilImage
+    from app.config import GENERATED_DIR, TEMP_REF_DIR
+    from app.db import SessionLocal
+    from app.models import Generation
+    from app.services.dedupe import compute_dhash, compute_sha256, is_image_already_posted, record_posted_image
+    from app.services.facebook import cleanup_published_temp_media
+
+    tmp_sub = TEMP_REF_DIR / "_test_cleanup_deity"
+    tmp_sub.mkdir(parents=True, exist_ok=True)
+    tmp_ref = tmp_sub / "tmp_hanuman_ref.jpg"
+    tmp_gen = GENERATED_DIR / "_test_cleanup_gen.jpg"
+
+    im = PilImage.new("RGB", (600, 600), (220, 120, 40))
+    im.save(tmp_ref, format="JPEG", quality=92)
+    im.save(tmp_gen, format="JPEG", quality=92)
+    raw = tmp_ref.read_bytes()
+    sha = compute_sha256(raw)
+    dh = compute_dhash(im)
+
+    db = SessionLocal()
+    try:
+        gen = Generation(
+            deity_id="hanuman",
+            style="Traditional Tanjore",
+            size="1080x1350",
+            language="Telugu",
+            provider="curated_library",
+            image_path=tmp_gen.name,
+            caption="Jai Hanuman 🙏",
+            hashtags="[]",
+            status="posted",
+        )
+        db.add(gen)
+        db.commit()
+        db.refresh(gen)
+
+        record_posted_image(
+            db,
+            post_id=None,
+            generation_id=gen.id,
+            deity_id="hanuman",
+            image_path=tmp_gen.name,
+            sha256=sha,
+            dhash=dh,
+            ahash=dh,
+            source_ref_sha256=sha,
+            source_ref_path=str(tmp_ref),
+            fb_post_id="test_ephemeral_1",
+        )
+
+        res = cleanup_published_temp_media(db, generation=gen, source_ref_path=str(tmp_ref))
+        assert len(res["removed"]) == 2
+        assert not tmp_gen.exists()
+        assert not tmp_ref.exists()
+
+        # Deduplication MUST still block this exact image even after temporary files were deleted!
+        already, _reason = is_image_already_posted(db, sha256=sha, dhash=dh, source_ref_sha256=sha)
+        assert already is True
+    finally:
+        tmp_ref.unlink(missing_ok=True)
+        tmp_gen.unlink(missing_ok=True)
+        if tmp_sub.exists() and not any(tmp_sub.iterdir()):
+            tmp_sub.rmdir()
+        db.close()
+
+
 
 
 

@@ -11,18 +11,37 @@ import type {
   StudioOptionsMeta,
 } from "../types";
 
-import { isStaticStudioMode, staticDemoApi } from "./staticDemo";
+import {
+  getConfiguredServerUrl,
+  isHostedOnGitHubPages,
+  isStaticStudioMode,
+  setConfiguredServerUrl,
+  staticDemoApi,
+} from "./staticDemo";
 
-export { isStaticStudioMode };
+export {
+  getConfiguredServerUrl,
+  isHostedOnGitHubPages,
+  isStaticStudioMode,
+  setConfiguredServerUrl,
+};
+
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = getConfiguredServerUrl();
+  if (!base) return path;
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const fullUrl = resolveApiUrl(url);
   const method = (init?.method || "GET").toUpperCase();
   const maxAttempts = method === "GET" ? 3 : 2;
   let lastErr: unknown = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const res = await fetch(url, {
+      const res = await fetch(fullUrl, {
         ...init,
         headers: {
           "Content-Type": "application/json",
@@ -156,7 +175,7 @@ const liveApi = {
     fd.append("add_mantra_overlay", String(params.add_mantra_overlay));
     fd.append("add_watermark", String(params.add_watermark));
     fd.append("watermark_text", params.watermark_text);
-    const res = await fetch("/api/generate/upload", { method: "POST", body: fd });
+    const res = await fetch(resolveApiUrl("/api/generate/upload"), { method: "POST", body: fd });
     if (!res.ok) {
       let msg = `Upload failed (${res.status})`;
       try {
@@ -206,7 +225,7 @@ const liveApi = {
     fd.append("save_to_library", String(params.save_to_library));
     fd.append("hashtag_count", String(params.hashtag_count ?? 6));
 
-    const res = await fetch("/api/generate/with-reference", { method: "POST", body: fd });
+    const res = await fetch(resolveApiUrl("/api/generate/with-reference"), { method: "POST", body: fd });
     if (!res.ok) {
       let msg = `Reference generation failed (${res.status})`;
       try {
@@ -413,7 +432,7 @@ const liveApi = {
     if (opts?.style) fd.append("style", opts.style);
     fd.append("add_frame", String(opts?.add_frame ?? false));
     fd.append("save_to_library", String(opts?.save_to_library ?? true));
-    const res = await fetch(`/api/batch/${genId}/replace-image`, { method: "POST", body: fd });
+    const res = await fetch(resolveApiUrl(`/api/batch/${genId}/replace-image`), { method: "POST", body: fd });
     if (!res.ok) {
       let msg = `Image replacement failed (${res.status})`;
       try {

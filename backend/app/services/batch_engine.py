@@ -441,9 +441,9 @@ def pick_diverse_deities(
     random.shuffle(no_ref_fresh)
     ordered = (
         ref_fresh_unused
+        + no_ref_fresh
         + ref_used_with_unused
         + ref_used_other
-        + no_ref_fresh
         + sorted(no_ref_older, key=lambda d: recency_rank.get(d.id, 0))
     )
     return ordered[: min(count, len(ordered))]

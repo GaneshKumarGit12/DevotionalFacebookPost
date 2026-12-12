@@ -46,8 +46,10 @@ logs/
 user_data/
 automation_session/
 
-# Generated Artwork, Reference Downloads & Facebook Proof Screenshots
+# Generated Artwork, Server Temporary Reference Downloads & Facebook Proof Screenshots
 reference_images/
+backend/media/tmp_refs/*
+!backend/media/tmp_refs/.gitkeep
 backend/media/generated/*
 !backend/media/generated/.gitkeep
 backend/media/screenshots/*

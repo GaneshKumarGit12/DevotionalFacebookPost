@@ -16,17 +16,58 @@ import type {
   StudioOptionsMeta,
 } from "../types";
 
-export function isStaticStudioMode(): boolean {
-  if (import.meta.env.VITE_STATIC_MODE === "true") {
-    return true;
-  }
+const API_SERVER_URL_KEY = "devotional_studio_api_server_url_v1";
+
+export function isHostedOnGitHubPages(): boolean {
   if (typeof window !== "undefined") {
     const host = window.location.hostname.toLowerCase();
     if (host.endsWith(".github.io") || host === "github.io") {
       return true;
     }
   }
-  return false;
+  return import.meta.env.VITE_STATIC_MODE === "true";
+}
+
+export function getConfiguredServerUrl(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const qServer = (params.get("server") || "").trim();
+    if (/^https?:\/\/[^/\s]+/i.test(qServer)) {
+      const normalized = qServer.replace(/\/+$/, "");
+      localStorage.setItem(API_SERVER_URL_KEY, normalized);
+      return normalized;
+    }
+    const saved = (localStorage.getItem(API_SERVER_URL_KEY) || "").trim();
+    if (/^https?:\/\/[^/\s]+/i.test(saved)) {
+      return saved.replace(/\/+$/, "");
+    }
+  } catch {
+    // ignore storage/URL errors
+  }
+  return "";
+}
+
+export function setConfiguredServerUrl(url: string): void {
+  if (typeof window === "undefined") return;
+  const cleaned = (url || "").trim().replace(/\/+$/, "");
+  try {
+    if (!cleaned) {
+      localStorage.removeItem(API_SERVER_URL_KEY);
+    } else if (/^https?:\/\/[^/\s]+/i.test(cleaned)) {
+      localStorage.setItem(API_SERVER_URL_KEY, cleaned);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function isStaticStudioMode(): boolean {
+  // If user connected a live FastAPI server URL from GitHub Pages, run in live server mode!
+  if (getConfiguredServerUrl()) {
+    return false;
+  }
+  return isHostedOnGitHubPages();
 }
 
 const STORAGE_GENS_KEY = "devotional_studio_static_generations_v1";

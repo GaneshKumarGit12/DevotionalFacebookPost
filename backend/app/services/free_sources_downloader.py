@@ -113,7 +113,7 @@ FREE_SOURCE_CATALOG: dict[str, dict[str, str]] = {
     },
 }
 
-DEFAULT_SOURCES = ["google_images", "bing_images", "pixabay_photos", "unsplash", "pixabay_images"]
+DEFAULT_SOURCES = ["pixabay_photos", "unsplash", "pixabay_images", "wikimedia", "bing_images", "google_images"]
 
 # Per-deity exact search terms (NEVER generic 'hindu deity' or 'hindu god')
 # (folder_name, canonical_deity_id, primary_search_query, unsplash_slug)

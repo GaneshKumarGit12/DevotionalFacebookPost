@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 import httpx
 from sqlalchemy.orm import Session
 
-from app.config import GENERATED_DIR, settings
+from app.config import GENERATED_DIR, LIBRARY_DIR, TEMP_REF_DIR, settings
 from app.models import ContentLedger, FbPage, Generation, Post
 from app.services.crypto import decrypt_secret
 from app.services.dedupe import (
@@ -17,6 +18,103 @@ from app.services.dedupe import (
     validate_image_quality,
 )
 from app.services.facebook_browser import publish_via_edge_browser
+
+logger = logging.getLogger(__name__)
+
+
+def _is_within_dir(candidate: Path, root: Path) -> bool:
+    try:
+        candidate.resolve().relative_to(root.resolve())
+        return True
+    except Exception:
+        return False
+
+
+def cleanup_published_temp_media(
+    db: Session,
+    *,
+    generation: Generation,
+    source_ref_path: str = "",
+) -> dict[str, list[str]]:
+    """
+    Automatically removes temporary server-side image files after a Facebook post
+    is successfully published and its deduplication fingerprints (SHA-256 + dHash/aHash)
+    are permanently recorded in SQLite (ContentLedger + PostedImageHistory).
+    - Never deletes curated library files (`backend/media/library/`).
+    - Never deletes a file still referenced by another pending/scheduled post.
+    """
+    removed: list[str] = []
+    if not settings.ephemeral_media_cleanup:
+        return {"removed": removed}
+
+    # 1. Remove temporary generated image file from GENERATED_DIR if no other scheduled post needs it
+    if generation.image_path:
+        img_name = Path(generation.image_path).name
+        gen_file = (GENERATED_DIR / img_name).resolve()
+        still_needed = (
+            db.query(Post)
+            .join(Generation, Post.generation_id == Generation.id)
+            .filter(
+                Post.status == "scheduled",
+                Generation.id != generation.id,
+                Generation.image_path == generation.image_path,
+            )
+            .first()
+            is not None
+        )
+        if not still_needed and gen_file.exists() and gen_file.is_file() and _is_within_dir(gen_file, GENERATED_DIR):
+            try:
+                gen_file.unlink(missing_ok=True)
+                removed.append(str(gen_file))
+            except Exception as exc:
+                logger.debug("Could not remove temp generated image %s: %s", gen_file, exc)
+
+    # 2. Remove temporary downloaded reference image ONLY inside server-side TEMP_REF_DIR / devotional_ref_dir
+    if source_ref_path:
+        temp_roots = [TEMP_REF_DIR.resolve()]
+        configured_ref = Path(settings.devotional_ref_dir).resolve()
+        if configured_ref != LIBRARY_DIR.resolve() and configured_ref not in temp_roots:
+            temp_roots.append(configured_ref)
+
+        candidates: list[Path] = []
+        raw_p = Path(source_ref_path)
+        if raw_p.is_absolute():
+            candidates.append(raw_p)
+        else:
+            for root in temp_roots:
+                candidates.append(root / source_ref_path)
+                # Also check 1-level deity subfolder matches when only filename was stored
+                if root.exists() and "/" not in source_ref_path and "\\" not in source_ref_path:
+                    for match in root.rglob(raw_p.name):
+                        candidates.append(match)
+
+        for cand in candidates:
+            try:
+                resolved = cand.resolve()
+            except Exception:
+                continue
+            if _is_within_dir(resolved, LIBRARY_DIR):
+                continue
+            if not any(_is_within_dir(resolved, r) for r in temp_roots):
+                continue
+            if resolved.exists() and resolved.is_file():
+                try:
+                    resolved.unlink(missing_ok=True)
+                    removed.append(str(resolved))
+                    # Prune empty deity subfolder inside temp ref root
+                    parent = resolved.parent
+                    if parent.exists() and parent not in temp_roots and not any(parent.iterdir()):
+                        parent.rmdir()
+                except Exception as exc:
+                    logger.debug("Could not remove temp reference image %s: %s", resolved, exc)
+
+    if removed:
+        logger.info(
+            "Ephemeral cleanup removed %d temporary image(s) after verified publish for generation #%s (dedupe hashes preserved in SQLite).",
+            len(removed),
+            generation.id,
+        )
+    return {"removed": removed}
 
 
 def build_full_caption(caption: str, hashtags_raw: str | list[str]) -> str:
@@ -196,6 +294,17 @@ async def publish_generation_to_facebook(
             )
         except Exception:
             pass
+
+        # Automatically remove temporary downloaded & generated images from server storage
+        # now that all cryptographic & perceptual dedupe hashes are persisted in SQLite.
+        try:
+            cleanup_published_temp_media(
+                db,
+                generation=generation,
+                source_ref_path=ledger_row.source_ref_path if ledger_row else "",
+            )
+        except Exception as clean_exc:
+            logger.debug("Post-publish temp media cleanup note: %s", clean_exc)
 
         return post_record
     except Exception as exc:

@@ -10,12 +10,13 @@ PROJECT_ROOT = BACKEND_DIR.parent
 MEDIA_DIR = BACKEND_DIR / "media"
 GENERATED_DIR = MEDIA_DIR / "generated"
 LIBRARY_DIR = MEDIA_DIR / "library"
+TEMP_REF_DIR = MEDIA_DIR / "tmp_refs"
 FRAMES_DIR = MEDIA_DIR / "frames"
 FONTS_DIR = MEDIA_DIR / "fonts"
 SCREENSHOTS_DIR = MEDIA_DIR / "screenshots"
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
-for _d in (GENERATED_DIR, LIBRARY_DIR, FRAMES_DIR, FONTS_DIR, SCREENSHOTS_DIR):
+for _d in (GENERATED_DIR, LIBRARY_DIR, TEMP_REF_DIR, FRAMES_DIR, FONTS_DIR, SCREENSHOTS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 
@@ -54,14 +55,18 @@ class Settings(BaseSettings):
     facebook_username: SecretStr = SecretStr("")
     facebook_password: SecretStr = SecretStr("")
 
-    # Optional External Bharat Devotional Reference Images Directory (override in .env)
-    devotional_ref_dir: str = str(PROJECT_ROOT / "reference_images")
+    # Server-Side Temporary Reference Images Directory (no local E:\ drive dependency)
+    devotional_ref_dir: str = str(TEMP_REF_DIR)
+    # Automatically remove temporary downloaded & generated images after a verified Facebook publish
+    # (permanent cryptographic + perceptual dedupe fingerprints remain in SQLite)
+    ephemeral_media_cleanup: bool = True
 
     # Server
     backend_port: int = 8000
     cors_allowed_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"
-        "http://localhost:8000,http://127.0.0.1:8000"
+        "http://localhost:8000,http://127.0.0.1:8000,"
+        "https://ganeshkumargit12.github.io"
     )
 
     @property

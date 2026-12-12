@@ -370,7 +370,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
     mutationFn: (relPath: string) => api.deleteReferenceImage(relPath),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ref-summary"] });
-      pushToast("info", "Removed image from E:\\DevotionalImages reference gallery");
+      pushToast("info", "Removed image from server temporary reference gallery");
     },
     onError: (err: Error) => pushToast("error", err.message),
   });
@@ -1188,7 +1188,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div className="space-y-1.5">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#5A87B8]">
-              Stage 1 • Free Devotional Sources &amp; Playwright Live Browser (E:\DevotionalImages)
+              Stage 1 • Free Devotional Sources &amp; Server-Side Online Fetch (Temporary Storage)
             </p>
             <h2 className="text-lg font-bold text-[#0F2442] flex items-center gap-2">
               <DownloadCloud className="w-5 h-5 text-[#0B6BCB]" />
@@ -1381,7 +1381,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
             {(dlStatus.status === "completed" || dlStatus.status === "cancelled") && (
               <div className="pt-2 border-t border-[#DCECFB] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <p className="text-xs font-medium text-[#163052]">
-                  Download finished ({refSummary?.total ?? 0} refined &amp; deduplicated images in E:\DevotionalImages). Review your processed images below before generating your 10 Unique Lords!
+                  Download finished ({refSummary?.total ?? 0} refined &amp; deduplicated images in server temporary storage). Review your processed images below before generating your 10 Unique Lords!
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1641,7 +1641,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
               }
               className="studio-select px-3 py-2 text-xs font-medium"
             >
-              <option value="best_quality">Best Quality (E:\DevotionalImages + Refined)</option>
+              <option value="best_quality">Best Quality (Server Online Sources + Refined)</option>
               <option value="refined_reference">Refined Reference Art</option>
               <option value="ai_traditional">AI Bharat Traditional</option>
             </select>
@@ -1721,7 +1721,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
             <p className="text-[11px] text-[#4D6480] mt-1.5 flex items-center gap-1.5">
               <Fingerprint className="w-3.5 h-3.5 text-[#0B6BCB] shrink-0" />
               <span>
-                <strong>{refSummary?.total ?? 0}</strong> refs indexed (E:\DevotionalImages) •{" "}
+                <strong>{refSummary?.total ?? 0}</strong> temp refs indexed (auto-cleaned after publish) •{" "}
                 <strong>{batchStatus?.stats?.ledger_tracked_posts ?? 0}</strong> tracked
               </span>
             </p>
