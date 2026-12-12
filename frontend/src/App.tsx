@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { ExternalLink, Sparkles, X } from "lucide-react";
 
-import { api } from "./api/client";
+import { api, isStaticStudioMode } from "./api/client";
 import { useStudio } from "./store/useStudio";
 import { Header } from "./components/Header";
 import { CreatePage } from "./pages/Create";
@@ -19,9 +19,34 @@ export function App() {
     queryFn: api.getFbPages,
   });
 
+  const staticMode = isStaticStudioMode();
+
   return (
     <div className="min-h-screen bg-[#F3F8FD] flex flex-col">
       <Header pages={pages} />
+
+      {staticMode && (
+        <div className="bg-gradient-to-r from-[#EAF5FF] via-[#F2F9FF] to-[#EAF5FF] border-b border-[#CFE6FA]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#1B4978]">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-[#0B6BCB] shrink-0" />
+              <span>
+                <strong>Web Studio Preview</strong> — Create devotional cards, 13-language captions &amp;
+                hashtags right here. Run locally via <code className="px-1.5 py-0.5 rounded bg-white/80 font-mono text-[11px]">START_DEVOTIONAL_STUDIO.bat</code> for automated Facebook Page posting.
+              </span>
+            </div>
+            <a
+              href="https://github.com/GaneshKumarGit12/DevotionalFacebookPost"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-[#0B6BCB] hover:underline shrink-0"
+            >
+              View GitHub Repo
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1">
         {activeTab === "create" && <CreatePage pages={pages} />}

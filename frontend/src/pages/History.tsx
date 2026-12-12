@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Edit3, Package, Trash2 } from "lucide-react";
 
-import { api } from "../api/client";
+import { api, isStaticStudioMode } from "../api/client";
 import { useStudio } from "../store/useStudio";
 
 const STATUS_BADGE: Record<string, string> = {
@@ -166,14 +166,16 @@ export function HistoryPage() {
                     >
                       <Copy className="w-4 h-4" />
                     </button>
-                    <a
-                      href={`/api/generations/${gen.id}/export`}
-                      download
-                      title="Download ZIP"
-                      className="p-1.5 rounded-lg text-[#5C728D] hover:text-[#0B6BCB] hover:bg-[#F1F8FE]"
-                    >
-                      <Package className="w-4 h-4" />
-                    </a>
+                    {!isStaticStudioMode() && (
+                      <a
+                        href={`/api/generations/${gen.id}/export`}
+                        download
+                        title="Download ZIP"
+                        className="p-1.5 rounded-lg text-[#5C728D] hover:text-[#0B6BCB] hover:bg-[#F1F8FE]"
+                      >
+                        <Package className="w-4 h-4" />
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={() => deleteMutation.mutate(gen.id)}

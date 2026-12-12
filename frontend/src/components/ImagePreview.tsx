@@ -1,4 +1,5 @@
 import { Dices, Package } from "lucide-react";
+import { isStaticStudioMode } from "../api/client";
 
 interface ImagePreviewProps {
   imageUrl: string;
@@ -55,7 +56,7 @@ export function ImagePreview({
               <Dices className="w-3.5 h-3.5 text-[#0B6BCB]" />
               New Seed
             </button>
-            {generationId && (
+            {generationId && !isStaticStudioMode() && (
               <a
                 href={`/api/generations/${generationId}/export`}
                 download

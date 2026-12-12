@@ -1,6 +1,8 @@
 # 🕉️ Devotional Post Studio (`DevotionalFacebookPost`)
 
 > Select a Deity → generate a serene devotional artwork → auto-write a multi-language caption & viral hashtags → preview, edit, download, schedule, or post directly to your Facebook Page.
+>
+> **Live Web Studio Preview (GitHub Pages):** [https://ganeshkumargit12.github.io/DevotionalFacebookPost/](https://ganeshkumargit12.github.io/DevotionalFacebookPost/)
 
 ---
 

@@ -1,4 +1,5 @@
 import type { FbPage, TabKey } from "../types";
+import { isStaticStudioMode } from "../api/client";
 import { useStudio } from "../store/useStudio";
 
 interface HeaderProps {
@@ -18,6 +19,7 @@ export function Header({ pages }: HeaderProps) {
 
   const connectedPage = pages.find((p) => p.session_ready) || pages[0];
   const isConnected = Boolean(connectedPage?.session_ready);
+  const staticMode = isStaticStudioMode();
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E3EFFA]">
@@ -75,11 +77,17 @@ export function Header({ pages }: HeaderProps) {
             className={`w-2.5 h-2.5 rounded-full ${
               isConnected
                 ? "bg-[#22C55E] shadow-[0_0_0_3px_rgba(34,197,94,0.18)]"
+                : staticMode
+                ? "bg-[#0EA5E9] shadow-[0_0_0_3px_rgba(14,165,233,0.18)]"
                 : "bg-amber-400 shadow-[0_0_0_3px_rgba(251,191,36,0.20)]"
             }`}
           />
           <span className="font-medium text-[#3B526E]">
-            {isConnected ? "Facebook Page connected" : "Connect Facebook Page"}
+            {isConnected
+              ? "Facebook Page connected"
+              : staticMode
+              ? "Web Preview Mode"
+              : "Connect Facebook Page"}
           </span>
         </button>
       </div>

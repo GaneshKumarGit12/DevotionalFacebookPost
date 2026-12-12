@@ -11,6 +11,10 @@ import type {
   StudioOptionsMeta,
 } from "../types";
 
+import { isStaticStudioMode, staticDemoApi } from "./staticDemo";
+
+export { isStaticStudioMode };
+
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const method = (init?.method || "GET").toUpperCase();
   const maxAttempts = method === "GET" ? 3 : 2;
@@ -56,7 +60,7 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   throw lastErr instanceof Error ? lastErr : new Error("Network request failed");
 }
 
-export const api = {
+const liveApi = {
   getDeities: (params?: { group?: string; q?: string }) => {
     const sp = new URLSearchParams();
     if (params?.group && params.group !== "All") sp.set("group", params.group);
@@ -544,3 +548,7 @@ export const api = {
       }),
     }),
 };
+
+export const api: typeof liveApi = isStaticStudioMode()
+  ? (staticDemoApi as unknown as typeof liveApi)
+  : liveApi;
