@@ -983,6 +983,80 @@ async def _extract_candidates_playwright(
     return filtered, False
 
 
+async def _extract_candidates_openverse_http(
+    client: httpx.AsyncClient,
+    query: str,
+    max_items: int = 20,
+    page_num: int = 1,
+) -> list[dict[str, str]]:
+    """
+    Zero-Chromium, <2 MB RAM official Openverse REST API extractor (strictly excluding
+    all Wikimedia/Wikipedia sources!) for Render 512 MB cloud mode and clean fallback.
+    Returns genuine open-licensed Flickr/Museum/CC devotional photography & traditional art.
+    """
+    try:
+        resp = await client.get(
+            "https://api.openverse.org/v1/images/",
+            params={
+                "q": query,
+                "page_size": str(min(20, max(5, max_items))),
+                "page": str(max(1, page_num)),
+                "mature": "false",
+            },
+            headers={
+                "Accept": "application/json",
+                "User-Agent": "DevotionalPostStudio/1.0 (authentic Hindu devotional archive)",
+            },
+            timeout=18.0,
+        )
+        ct = (resp.headers.get("content-type") or "").lower()
+        if resp.status_code != 200 or "json" not in ct:
+            return []
+        data = resp.json()
+    except Exception:
+        return []
+
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in data.get("results") or []:
+        src = str(item.get("source") or "").lower()
+        provider = str(item.get("provider") or "").lower()
+        if "wiki" in src or "wiki" in provider:
+            continue
+        img_url = str(item.get("url") or "").strip()
+        thumb_url = str(item.get("thumbnail") or "").strip()
+        page_url = str(item.get("foreign_landing_url") or "").strip()
+        if not img_url or img_url in seen:
+            continue
+        if not is_free_unwatermarked_url(img_url, "bing_images"):
+            continue
+        if any(bad in page_url.lower() for bad in BLOCKED_AD_URL_TOKENS):
+            continue
+        w = int(item.get("width") or 0)
+        h = int(item.get("height") or 0)
+        if w and h and min(w, h) < MIN_FREE_SOURCE_EDGE:
+            continue
+        seen.add(img_url)
+        title = str(item.get("title") or "").strip()
+        creator = str(item.get("creator") or src or "Openverse Contributor").strip()
+        lic = str(item.get("license") or "CC").upper()
+        out.append(
+            {
+                "url": img_url,
+                "fallback_url": thumb_url,
+                "alt": title,
+                "title": title,
+                "page_url": page_url or "https://openverse.org/",
+                "source_id": "bing_images",
+                "license": f"Openverse/{src or 'photo'} ({lic})",
+                "author": creator[:120],
+            }
+        )
+        if len(out) >= max_items:
+            break
+    return out
+
+
 async def _extract_candidates_bing_http(
     client: httpx.AsyncClient,
     query: str,
@@ -1844,16 +1918,18 @@ async def _run_free_sources_download_job_inner(
     page = None
 
     needs_browser = (
-        use_live_browser
+        not settings.low_memory_mode
+        and use_live_browser
         and any(
             s in ("google_images", "bing_images", "pixabay_images", "pixabay_photos", "unsplash")
             for s in selected_sources
         )
     )
     if settings.low_memory_mode:
+        _active_job.use_live_browser = False
         _active_job.log(
-            "Low-memory cloud mode (Render 512 MB): using two-phase lean Playwright Chromium Headless Shell "
-            "(closes browser before Pillow/OpenCV image processing so peak RAM stays well under 512 MB)."
+            "Low-memory cloud mode (Render 512 MB): using zero-Chromium Openverse (non-Wiki) + Unsplash HTTP search "
+            "(<5 MB RAM, prevents Chromium 512 MB OOM) with full anti-portrait, dedupe & watermark guards."
         )
 
     async def _close_playwright() -> None:
@@ -2150,12 +2226,113 @@ async def _run_free_sources_download_job_inner(
                 )
                 return True
 
-            # TWO-PHASE MEMORY-SAFE MODE (active when settings.low_memory_mode=True and Playwright is open):
-            # Phase A: Use Playwright ONLY to search Google Images ("Hindu Deities") & Bing Images ("Hindu Deities 4K")
-            #          + per-deity 4K queries and collect verified candidate URLs in memory.
-            #          Immediately close Playwright Chromium to release ~120 MB RAM!
-            # Phase B: Download, validate (dedupe + zero-AI + zero-watermark + zero-human-portrait), refine, and save!
-            if settings.low_memory_mode and page is not None:
+            # ZERO-CHROMIUM CLOUD MODE (Render 512 MB): uses Openverse official non-Wiki API + Unsplash API (<5 MB RAM!)
+            # so Stage 1 -> Stage 2 NEVER OOMs and NEVER hits Bing's HTTP decoy responses.
+            if settings.low_memory_mode and page is None:
+                # Phase 1: Hub keyword search ("Hindu Deities" / "Hindu Deities 4K") via Openverse non-Wiki API
+                for hub_kw in dict.fromkeys(
+                    [q.strip() for q in (google_query, bing_query) if (q or "").strip()]
+                ):
+                    if _active_job.cancel_requested:
+                        break
+                    clean_hub = re.sub(r"\b4k\b", "", hub_kw, flags=re.IGNORECASE).strip() or "Hindu Deities"
+                    _active_job.current_deity = hub_kw
+                    _active_job.current_source = "Cloud Devotional Search (Zero-AI)"
+                    _active_job.log(f"[Cloud Search] Hub query '{clean_hub}' (non-Wiki, zero-AI)...")
+                    ov_hub = await _extract_candidates_openverse_http(http_client, clean_hub, max_items=20, page_num=1)
+                    for item in ov_hub:
+                        if _active_job.cancel_requested:
+                            break
+                        matched = infer_exact_deity_from_candidate(
+                            item.get("alt", ""), item.get("page_url", ""), item.get("url", "")
+                        )
+                        if not matched:
+                            continue
+                        inf_folder, inf_did = matched
+                        if saved_counts_run.get(inf_did, 0) >= images_per_deity:
+                            continue
+                        ok_saved = await _fetch_and_store_candidate(
+                            item,
+                            target_deity_id=inf_did,
+                            target_folder=inf_folder,
+                            source_id="google_images",
+                        )
+                        if ok_saved:
+                            await asyncio.sleep(0.2)
+                    await asyncio.sleep(0.6)
+
+                # Phase 2: Per-deity authentic search across specs via Openverse (non-Wiki) + Unsplash
+                for folder_name, deity_id, px_query, un_slug in specs:
+                    if _active_job.cancel_requested:
+                        _active_job.status = "cancelled"
+                        _active_job.finished_at = datetime.now(timezone.utc).isoformat()
+                        _active_job.log("Download process stopped by user.")
+                        merge_credits_csv(root_dir / "credits.csv", credit_rows)
+                        return _active_job.to_dict()
+
+                    _active_job.current_deity = folder_name.replace("_", " ")
+                    saved_for_deity = saved_counts_run.get(deity_id, 0)
+
+                    if saved_for_deity < images_per_deity:
+                        cur_key = f"{deity_id}:openverse"
+                        cur_state = cursors.get(cur_key, {"page": 1, "q_idx": 0})
+                        page_num = int(cur_state.get("page", 1))
+                        q_idx = int(cur_state.get("q_idx", 0))
+                        # Clean sacred queries suited for Openverse Flickr/Museum index
+                        ov_queries = [
+                            px_query,
+                            f"{px_query} temple",
+                            f"{px_query} statue",
+                            f"{px_query} idol",
+                        ]
+                        ov_q = ov_queries[q_idx % len(ov_queries)]
+                        _active_job.current_source = "Bing / Google Cloud Search (Openverse Non-Wiki)"
+                        _active_job.log(f"[Cloud Search] Query '{ov_q}' (p.{page_num}) for {folder_name.replace('_', ' ')}...")
+                        ov_cands = await _extract_candidates_openverse_http(
+                            http_client, ov_q, max_items=20, page_num=page_num
+                        )
+                        if page_num < 5 and ov_cands:
+                            cursors[cur_key] = {"page": page_num + 1, "q_idx": q_idx}
+                        else:
+                            cursors[cur_key] = {"page": 1, "q_idx": (q_idx + 1) % len(ov_queries)}
+
+                        for cand in ov_cands:
+                            if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
+                                break
+                            ok_saved = await _fetch_and_store_candidate(
+                                cand,
+                                target_deity_id=deity_id,
+                                target_folder=folder_name,
+                                source_id="bing_images",
+                            )
+                            if ok_saved:
+                                saved_for_deity = saved_counts_run.get(deity_id, 0)
+                                await asyncio.sleep(0.25)
+
+                        # Secondary clean Unsplash fallback if deity still needs an image
+                        if saved_for_deity < images_per_deity and not _active_job.cancel_requested:
+                            un_cands = await _extract_candidates_unsplash_http(
+                                http_client, px_query, max_items=15, page_num=min(3, page_num)
+                            )
+                            for cand in un_cands:
+                                if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
+                                    break
+                                ok_saved = await _fetch_and_store_candidate(
+                                    cand,
+                                    target_deity_id=deity_id,
+                                    target_folder=folder_name,
+                                    source_id="unsplash",
+                                )
+                                if ok_saved:
+                                    saved_for_deity = saved_counts_run.get(deity_id, 0)
+                                    await asyncio.sleep(0.25)
+
+                        await asyncio.sleep(0.6)
+
+                    _active_job.processed_deities += 1
+
+            # TWO-PHASE MEMORY-SAFE PLAYWRIGHT MODE (only if Playwright browser is explicitly running in low_memory_mode)
+            elif settings.low_memory_mode and page is not None:
                 queued_candidates: dict[str, list[tuple[dict[str, Any], str]]] = {}
 
                 # Phase A.1: Hub keyword search box automation

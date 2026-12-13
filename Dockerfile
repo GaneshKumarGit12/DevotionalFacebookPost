@@ -34,12 +34,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python backend dependencies (cached independently from Playwright layer)
+# Install Python backend dependencies (zero-Chromium 512 MB cloud footprint; Playwright runs locally on desktop)
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --upgrade pip && pip install -r backend/requirements.txt
-
-# Install lightweight Playwright Chromium Headless Shell + required Bookworm OS libs
-RUN python -m playwright install --only-shell --with-deps chromium && rm -rf /var/lib/apt/lists/*
 
 # Copy backend source & curated sample library (NO secrets, NO local DB)
 COPY backend/app ./backend/app
