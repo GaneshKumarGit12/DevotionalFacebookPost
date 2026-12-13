@@ -655,7 +655,7 @@ export const staticDemoApi = {
     size: string;
     language: string;
     caption_mode: "template" | "llm";
-    reference_mode: "refine" | "ai_guided";
+    reference_mode: "refine";
     extra_prompt?: string;
     add_frame: boolean;
     add_mantra_overlay: boolean;
@@ -731,9 +731,9 @@ export const staticDemoApi = {
         detail: "Active in browser preview • Generates sacred devotional cards & 13-language captions",
       },
       {
-        name: "Pollinations.ai / Hugging Face / Stable Horde",
+        name: 'Playwright Image Search (Google "Hindu Deities" & Bing "Hindu Deities 4K")',
         available: false,
-        detail: "Available when running the local FastAPI backend (START_DEVOTIONAL_STUDIO.bat)",
+        detail: "Real non-AI deity image search runs via the connected FastAPI/Render server (AI deity generation disabled)",
       },
       {
         name: "Facebook Edge & Graph API Automation",

@@ -30,6 +30,28 @@ FANTASY_OR_WESTERN_PATTERNS = [
     r"\b(sci-fi|cyberpunk|futuristic|spaceship|alien|superhero|anime|cartoon|neon\s+city)\b",
 ]
 
+# AI image generation providers strictly prohibited for Hindu deity content
+AI_IMAGE_PROVIDERS: set[str] = {
+    "pollinations",
+    "huggingface",
+    "stable_horde",
+    "local_sd",
+    "pollinations_ref_guided",
+    "huggingface_ref_guided",
+    "ai_traditional",
+    "ai_guided",
+}
+
+
+def is_ai_generated_provider(provider: str) -> bool:
+    """Returns True if the provider name corresponds to an AI image generator."""
+    low = (provider or "").strip().lower()
+    if not low:
+        return False
+    if low in AI_IMAGE_PROVIDERS:
+        return True
+    return any(tok in low for tok in ("pollinations", "huggingface", "stable_horde", "local_sd", "midjourney", "dalle", "stable_diffusion", "ai_guided", "ai_traditional"))
+
 DAY_DATE_TIME_PATTERNS = [
     r"\b(good\s+morning|good\s+evening|good\s+night|good\s+afternoon|subhodayam|suprabhat)\b",
     r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
@@ -99,6 +121,12 @@ def validate_facebook_compliance(
 
     if not allow_auto_schedule:
         violations.append("Deity requires explicit cultural approval before scheduling.")
+        cultural_ok = False
+
+    if is_ai_generated_provider(provider):
+        violations.append(
+            "AI-generated Hindu deity images are strictly prohibited; use authentic real images from Google/Bing image search."
+        )
         cultural_ok = False
 
     for pat in FANTASY_OR_WESTERN_PATTERNS:
@@ -237,7 +265,10 @@ def validate_auto_approval(
         allow_auto_schedule=allow_auto_schedule,
     )
 
-    is_real_deity_art = (provider != "devotional_studio_art") or skip_ocr_for_offline_test
+    is_real_deity_art = (
+        (not is_ai_generated_provider(provider))
+        and ((provider != "devotional_studio_art") or skip_ocr_for_offline_test)
+    )
     checks = {
         "no_watermark": no_watermark,
         "no_text_overlay": no_text_overlay,
@@ -246,7 +277,7 @@ def validate_auto_approval(
         "not_previously_posted": not already_posted,
         "matches_hindu_devotional_standards": comp.cultural_authentic and allow_auto_schedule and is_real_deity_art,
         "suitable_for_facebook_policies": comp.compliant and comp.score >= 85,
-        "respectful_deity_representation": comp.cultural_authentic and comp.devotional_relevant,
+        "respectful_deity_representation": comp.cultural_authentic and comp.devotional_relevant and not is_ai_generated_provider(provider),
         "good_visual_appeal": good_visual_appeal,
         "unique_vs_recent": not is_duplicate_recent,
     }

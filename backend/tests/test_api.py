@@ -1149,6 +1149,102 @@ def test_memory_guard_and_health_telemetry():
     assert get_memory_stats()["ocr_loaded"] is False
 
 
+def test_zero_ai_deity_policy_and_google_bing_playwright_controller(tmp_path):
+    from PIL import Image as PilImage, ImageDraw as PilDraw
+    from app.routers import generate as gen_router
+    from app.routers.batch import ReferenceDownloadRequest
+    from app.services.compliance import (
+        is_ai_generated_provider,
+        validate_auto_approval,
+        validate_facebook_compliance,
+    )
+    from app.services.free_sources_downloader import (
+        DEFAULT_BING_QUERY,
+        DEFAULT_GOOGLE_QUERY,
+        DEFAULT_SOURCES,
+        infer_exact_deity_from_candidate,
+        is_free_unwatermarked_url,
+        validate_candidate_deity_match,
+    )
+
+    # 1. Default Playwright search keywords & sources
+    assert DEFAULT_GOOGLE_QUERY == "Hindu Deities"
+    assert DEFAULT_BING_QUERY == "Hindu Deities 4K"
+    assert DEFAULT_SOURCES == ["google_images", "bing_images"]
+
+    dl_req = ReferenceDownloadRequest()
+    assert dl_req.google_query == "Hindu Deities"
+    assert dl_req.bing_query == "Hindu Deities 4K"
+    assert dl_req.sources == ["google_images", "bing_images"]
+
+    # 2. Zero AI providers in default generate router
+    provider_names = [p.name for p in gen_router.PROVIDERS]
+    assert provider_names == ["curated_library"]
+    assert all(not is_ai_generated_provider(name) for name in provider_names)
+
+    # 3. AI providers strictly rejected by compliance & 10-point Auto-Approval
+    for ai_prov in ("pollinations", "huggingface", "stable_horde", "local_sd", "pollinations_ref_guided", "ai_traditional"):
+        assert is_ai_generated_provider(ai_prov) is True
+        comp = validate_facebook_compliance(
+            caption="Om Namah Shivaya! May Lord Shiva bless your family with peace and strength.",
+            hashtags=["#LordShiva", "#Mahadev", "#OmNamahShivaya", "#Devotional", "#Bhakti", "#SanatanaDharma"],
+            image_width=1080,
+            image_height=1350,
+            deity_name="Lord Shiva",
+            provider=ai_prov,
+            allow_auto_schedule=True,
+        )
+        assert comp.compliant is False
+        assert any("ai-generated" in v.lower() for v in comp.violations)
+
+    clean_fp = tmp_path / "authentic_shiva.jpg"
+    im = PilImage.new("RGB", (800, 1000), (22, 48, 118))
+    d = PilDraw.Draw(im)
+    d.ellipse([160, 140, 640, 620], fill=(235, 185, 50), outline=(190, 45, 40), width=14)
+    d.polygon([(400, 220), (570, 760), (230, 760)], fill=(195, 45, 55))
+    im.save(clean_fp, format="JPEG", quality=94)
+
+    ai_auto = validate_auto_approval(
+        image_path=clean_fp,
+        caption="Om Namah Shivaya! May Lord Shiva bless your family with serene devotion and inner peace.",
+        hashtags=[
+            "#LordShiva", "#Mahadev", "#OmNamahShivaya", "#HarHarMahadev", "#Bholenath", "#ShivaBhakti",
+            "#SanatanaDharma", "#HinduDevotional", "#DivineGrace", "#ShivaTemple", "#ShivShakti", "#Bhakti",
+        ],
+        deity_name="Lord Shiva",
+        already_posted=False,
+        is_duplicate_recent=False,
+        provider="pollinations",
+        allow_auto_schedule=True,
+        skip_ocr_for_offline_test=True,
+    )
+    assert ai_auto.approved is False
+    assert "matches_hindu_devotional_standards" in ai_auto.failed_checks
+    assert "respectful_deity_representation" in ai_auto.failed_checks
+
+    # 4. AI-art search results strictly blocked in URLs & titles
+    assert is_free_unwatermarked_url("https://th.bing.com/th/id/OIG2.abc12345", "bing_images") is False
+    assert is_free_unwatermarked_url("https://cdn.midjourney.com/shiva.jpg", "google_images") is False
+    assert is_free_unwatermarked_url("https://example.org/ai-generated-lord-shiva.jpg", "bing_images") is False
+    ok_ai_title, rsn_ai = validate_candidate_deity_match("shiva", "Lord Shiva AI Generated Midjourney Wallpaper 4K")
+    assert ok_ai_title is False
+    assert "ai_generated" in rsn_ai
+
+    # 5. Broad hub keyword results ('Hindu Deities' / 'Hindu Deities 4K') map cleanly to exact deities
+    matched = infer_exact_deity_from_candidate(
+        "Lord Ganesha Temple Idol Darshan 4K Wallpaper",
+        "https://example.org/hindu-deities/ganesha-darshan",
+        "https://example.org/img/ganesha_4k.jpg",
+    )
+    assert matched == ("Ganesha", "ganesha")
+    assert infer_exact_deity_from_candidate(
+        "Lord Krishna AI Generated Midjourney Art 4K",
+        "https://example.org/ai-art/krishna",
+        "https://example.org/img/krishna_ai.jpg",
+    ) is None
+
+
+
 
 
 

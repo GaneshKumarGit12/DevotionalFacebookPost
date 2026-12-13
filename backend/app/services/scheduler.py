@@ -1406,13 +1406,15 @@ async def _auto_cycle_worker() -> None:
                 # whenever unused deities drop below 14 or batch_size!
                 if unused_deities < max(14, _auto_cycle.batch_size):
                     _auto_cycle.note = (
-                        f"Only {unused_deities} deities have never-posted images — fetching fresh Hindu God "
-                        f"photos from Pixabay Photos, Unsplash & Pixabay Images (deep pagination)..."
+                        f"Only {unused_deities} deities have never-posted images — running Playwright search on "
+                        f"Google Images ('Hindu Deities') & Bing Images ('Hindu Deities 4K')..."
                     )
                     _monitor.log(_auto_cycle.note)
                     try:
                         from app.config import settings as _cfg
                         from app.services.free_sources_downloader import (
+                            DEFAULT_BING_QUERY,
+                            DEFAULT_GOOGLE_QUERY,
                             DEFAULT_SOURCES,
                             find_deities_needing_fresh_images,
                             run_free_sources_download_job,
@@ -1421,7 +1423,7 @@ async def _auto_cycle_worker() -> None:
                         dl_max = 4 if _cfg.low_memory_mode else 14
                         dl_per = 1 if _cfg.low_memory_mode else 2
                         dl_sources = (
-                            ["bing_images", "pixabay_photos", "unsplash", "pixabay_images"]
+                            ["bing_images"]
                             if _cfg.low_memory_mode
                             else list(DEFAULT_SOURCES)
                         )
@@ -1434,6 +1436,8 @@ async def _auto_cycle_worker() -> None:
                             images_per_deity=dl_per,
                             only_missing=False,
                             deity_ids=needing or None,
+                            google_query=DEFAULT_GOOGLE_QUERY,
+                            bing_query=DEFAULT_BING_QUERY,
                         )
                     except Exception as dl_err:
                         _monitor.log(f"Auto-download replenish note: {dl_err}")

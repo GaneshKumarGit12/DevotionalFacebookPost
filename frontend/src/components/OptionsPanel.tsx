@@ -61,7 +61,6 @@ export function OptionsPanel({
   const addFrame = useStudio((s) => s.addFrame);
   const addMantraOverlay = useStudio((s) => s.addMantraOverlay);
   const addWatermark = useStudio((s) => s.addWatermark);
-  const includeAiDisclosure = useStudio((s) => s.includeAiDisclosure);
   const extraPrompt = useStudio((s) => s.extraPrompt);
 
   const setStyle = useStudio((s) => s.setStyle);
@@ -72,7 +71,6 @@ export function OptionsPanel({
   const setAddFrame = useStudio((s) => s.setAddFrame);
   const setAddMantraOverlay = useStudio((s) => s.setAddMantraOverlay);
   const setAddWatermark = useStudio((s) => s.setAddWatermark);
-  const setIncludeAiDisclosure = useStudio((s) => s.setIncludeAiDisclosure);
   const setExtraPrompt = useStudio((s) => s.setExtraPrompt);
 
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -211,7 +209,7 @@ export function OptionsPanel({
           className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0B6BCB] hover:text-[#0859AC] cursor-pointer"
         >
           {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          {showAdvanced ? "Hide finishing options" : "Frame, mantra overlay & AI options"}
+          {showAdvanced ? "Hide finishing options" : "Frame, mantra overlay & finishing options"}
         </button>
 
         {showAdvanced && (
@@ -243,15 +241,6 @@ export function OptionsPanel({
                   className="rounded border-sky-300 text-[#0B6BCB] focus:ring-sky-400"
                 />
                 Page Watermark
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeAiDisclosure}
-                  onChange={(e) => setIncludeAiDisclosure(e.target.checked)}
-                  className="rounded border-sky-300 text-[#0B6BCB] focus:ring-sky-400"
-                />
-                AI Art Note
               </label>
             </div>
 

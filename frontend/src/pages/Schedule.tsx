@@ -46,12 +46,12 @@ const IST_SLOTS_DISPLAY = [
 const FREE_SOURCE_OPTIONS = [
   {
     id: "google_images",
-    label: "Google Images (Hindu Gods)",
+    label: 'Google Images ("Hindu Deities")',
     url: "https://www.google.com/imghp",
   },
   {
     id: "bing_images",
-    label: "Bing Images (HD Fallback)",
+    label: 'Bing Images ("Hindu Deities 4K")',
     url: "https://www.bing.com/images",
   },
   {
@@ -80,14 +80,13 @@ export function SchedulePage({ pages }: SchedulePageProps) {
   const [batchCount, setBatchCount] = useState(10);
   const [batchLanguage, setBatchLanguage] = useState(language || "Telugu");
   const [batchSize, setBatchSize] = useState("1080x1350");
-  const [sourceMode, setSourceMode] = useState<"best_quality" | "refined_reference" | "ai_traditional">("best_quality");
+  const [sourceMode, setSourceMode] = useState<"best_quality" | "refined_reference">("best_quality");
   const [dlSources, setDlSources] = useState<string[]>([
     "google_images",
     "bing_images",
-    "pixabay_photos",
-    "unsplash",
-    "pixabay_images",
   ]);
+  const [dlGoogleQuery, setDlGoogleQuery] = useState("Hindu Deities");
+  const [dlBingQuery, setDlBingQuery] = useState("Hindu Deities 4K");
   const [dlUseLiveBrowser, setDlUseLiveBrowser] = useState(true);
   const [dlShowBrowser, setDlShowBrowser] = useState(true);
   const [dlFormat, setDlFormat] = useState("1080x1350");
@@ -234,13 +233,15 @@ export function SchedulePage({ pages }: SchedulePageProps) {
         target_format: dlFormat,
         images_per_deity: 2,
         show_browser: false,
+        google_query: dlGoogleQuery,
+        bing_query: dlBingQuery,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ref-download-status"] });
       queryClient.invalidateQueries({ queryKey: ["scheduler-live"] });
       pushToast(
         "info",
-        "Fetching fresh non-duplicate God images from your 3 URLs in background (scheduler stays completely undisturbed)!"
+        `Playwright image search started: Google ("${dlGoogleQuery}") & Bing ("${dlBingQuery}") — zero AI images!`
       );
     },
     onError: (err: Error) => pushToast("error", err.message),
@@ -332,12 +333,14 @@ export function SchedulePage({ pages }: SchedulePageProps) {
         target_format: dlFormat,
         images_per_deity: dlPerDeity,
         only_missing: dlOnlyMissing,
+        google_query: dlGoogleQuery,
+        bing_query: dlBingQuery,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ref-download-status"] });
       pushToast(
         "info",
-        `Playwright live-browser download started across ${dlSources.length} free source(s) (dedupe + anti-blur + exact refinement active)...`
+        `Playwright live-browser search started (Google: "${dlGoogleQuery}", Bing: "${dlBingQuery}") — strictly real non-AI deity images + deduplication active!`
       );
     },
     onError: (err: Error) => pushToast("error", err.message),
@@ -1202,10 +1205,10 @@ export function SchedulePage({ pages }: SchedulePageProps) {
             </p>
             <h2 className="text-lg font-bold text-[#0F2442] flex items-center gap-2">
               <DownloadCloud className="w-5 h-5 text-[#0B6BCB]" />
-              Download Process — Google Images, Bing, Pixabay, Unsplash &amp; Strict Deity Check
+              Playwright Real Image Search — Google Images &amp; Bing Images 4K (Zero AI)
             </h2>
             <p className="text-xs text-[#5C728D]">
-              Searches Google Images &amp; free devotional sources in Playwright with strict exact-deity validation, cross-deity conflict rejection, watermark blocking, 4-layer deduplication, and exact FB Post/Reel refinement.
+              Automatically searches Google Images (&ldquo;Hindu Deities&rdquo;) &amp; enters &ldquo;Hindu Deities 4K&rdquo; into the Bing Images search box via Playwright. Strictly excludes AI-generated deity images, watermarks, and previously posted Facebook photos.
             </p>
           </div>
 
@@ -1266,6 +1269,30 @@ export function SchedulePage({ pages }: SchedulePageProps) {
               </button>
             )}
           </div>
+        </div>
+
+        {/* Playwright Automated Search Box Keyword Controls (Google Images & Bing Images) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label className="flex items-center gap-2 rounded-xl border border-[#DCECFB] bg-[#F8FBFF] px-3 py-2 text-xs">
+            <span className="font-semibold text-[#0B5AA8] shrink-0">Google Images Keyword:</span>
+            <input
+              type="text"
+              value={dlGoogleQuery}
+              onChange={(e) => setDlGoogleQuery(e.target.value)}
+              placeholder="Hindu Deities"
+              className="w-full bg-transparent text-[#0F2442] font-medium focus:outline-none"
+            />
+          </label>
+          <label className="flex items-center gap-2 rounded-xl border border-[#DCECFB] bg-[#F8FBFF] px-3 py-2 text-xs">
+            <span className="font-semibold text-[#0B5AA8] shrink-0">Bing Images Search Box:</span>
+            <input
+              type="text"
+              value={dlBingQuery}
+              onChange={(e) => setDlBingQuery(e.target.value)}
+              placeholder="Hindu Deities 4K"
+              className="w-full bg-transparent text-[#0F2442] font-medium focus:outline-none"
+            />
+          </label>
         </div>
 
         {/* Free Source Selector Pills + Playwright Live Browser Toggle */}
@@ -1647,13 +1674,12 @@ export function SchedulePage({ pages }: SchedulePageProps) {
               aria-label="Image source strategy"
               value={sourceMode}
               onChange={(e) =>
-                setSourceMode(e.target.value as "best_quality" | "refined_reference" | "ai_traditional")
+                setSourceMode(e.target.value as "best_quality" | "refined_reference")
               }
               className="studio-select px-3 py-2 text-xs font-medium"
             >
-              <option value="best_quality">Best Quality (Server Online Sources + Refined)</option>
-              <option value="refined_reference">Refined Reference Art</option>
-              <option value="ai_traditional">AI Bharat Traditional</option>
+              <option value="best_quality">Real Image Search Only (Google &amp; Bing — Zero AI)</option>
+              <option value="refined_reference">Refined Authentic Search Art (Zero AI)</option>
             </select>
 
             <select

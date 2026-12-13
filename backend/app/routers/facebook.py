@@ -27,7 +27,7 @@ from app.services.dedupe import is_image_already_posted, validate_image_quality
 from app.services.facebook import publish_generation_to_facebook
 from app.services.facebook_browser import is_session_dir_ready, launch_edge_for_manual_login
 from app.services.image_post import postprocess_image
-from app.services.image_providers import CuratedFallbackProvider, generate_with_fallback
+from app.services.image_providers import CuratedFallbackProvider, CuratedLibraryProvider, generate_with_fallback
 from app.services.prompt_builder import NEGATIVE_PROMPT, build_prompt, parse_size
 from app.services.scheduler import WEEKDAY_SUGGESTIONS
 
@@ -330,7 +330,7 @@ async def auto_plan_week(req: AutoPlanRequest, db: Session = Depends(get_db)):
 
     created_posts: list[PostOut] = []
     now_local = datetime.now().astimezone()
-    fallback_provider = [CuratedFallbackProvider()]
+    fallback_provider = [CuratedLibraryProvider(), CuratedFallbackProvider()]
 
     for offset in range(1, req.days + 1):
         target_day = now_local + timedelta(days=offset)
@@ -356,6 +356,8 @@ async def auto_plan_week(req: AutoPlanRequest, db: Session = Depends(get_db)):
             width=w,
             height=h,
             seed=seed,
+            db=db,
+            allow_used_reference=False,
             deity_id=deity.id,
             deity_name=deity.name,
             mantra=deity.mantra,

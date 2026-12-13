@@ -36,10 +36,6 @@ from app.services.image_post import postprocess_image, refine_reference_image
 from app.services.image_providers import (
     CuratedFallbackProvider,
     CuratedLibraryProvider,
-    HuggingFaceProvider,
-    LocalSDProvider,
-    PollinationsProvider,
-    StableHordeProvider,
     generate_with_fallback,
 )
 from app.services.prompt_builder import NEGATIVE_PROMPT, STYLE_ADDONS, build_prompt, parse_size
@@ -113,21 +109,9 @@ def is_within_ist_window(
 
 BATCH_STYLES = list(STYLE_ADDONS.keys())
 
-BATCH_PROVIDERS_AI_LIVE = [
-    HuggingFaceProvider(),
-    StableHordeProvider(),
-    LocalSDProvider(),
-    PollinationsProvider(),
-]
-
-BATCH_PROVIDERS_AI = [
-    *BATCH_PROVIDERS_AI_LIVE,
-    CuratedFallbackProvider(),
-]
-
+# Real image search & curated library only — AI deity image generation is strictly prohibited
 BATCH_PROVIDERS_WITH_LIBRARY = [
     CuratedLibraryProvider(),
-    *BATCH_PROVIDERS_AI,
 ]
 
 
@@ -484,9 +468,12 @@ async def _generate_single_unique_item(
     seen_dhashes = batch_seen_dhashes if batch_seen_dhashes is not None else []
     seen_refs = batch_seen_refs if batch_seen_refs is not None else set()
 
-    # Strict zero-duplicate image rule: ONLY pick verified references NEVER posted on FB and NEVER queued!
+    # Enforce zero AI-generated deity images: coerce any legacy 'ai_traditional' request to real search references
+    effective_source_mode = "best_quality" if source_mode == "ai_traditional" else source_mode
+
+    # Strict zero-duplicate image rule: ONLY pick verified real references NEVER posted on FB and NEVER queued!
     ref_candidates = []
-    if not use_fast_offline and source_mode in ("best_quality", "refined_reference"):
+    if not use_fast_offline and effective_source_mode in ("best_quality", "refined_reference"):
         posted_rows = db.query(PostedImageHistory).all()
         ledger_rows = (
             db.query(ContentLedger)
@@ -506,7 +493,7 @@ async def _generate_single_unique_item(
             ref_candidates.append(cand)
 
     best_path: Path | None = None
-    best_provider = "devotional_studio_art"
+    best_provider = "external_ref"
     best_seed = random.randint(1, 999_999_999)
     best_quality = None
     best_dedupe = None
@@ -515,8 +502,12 @@ async def _generate_single_unique_item(
     chosen_source_sha = ""
     chosen_source_path = ""
 
-    # Try up to len(ref_candidates) unused references, or up to 2 live AI attempts if generating fresh AI art
-    max_attempts = min(4, len(ref_candidates)) if ref_candidates else (1 if use_fast_offline else 2)
+    # Strictly real search-sourced references only in live mode (zero AI image generation!)
+    if not use_fast_offline and not ref_candidates:
+        logger.info("Skipped %s — no unused real image search artwork available (AI deity generation disabled).", deity.id)
+        return None
+
+    max_attempts = min(6, len(ref_candidates)) if ref_candidates else 1
     for attempt in range(max_attempts):
         seed = random.randint(1, 999_999_999)
 
@@ -526,14 +517,14 @@ async def _generate_single_unique_item(
             chosen_source_path = chosen_ref.filename
             raw_ref_bytes = load_reference_bytes_clean(chosen_ref)
             raw_bytes = refine_reference_image(raw_ref_bytes, style=style)
-            provider_name = f"{chosen_ref.source}_refined" if source_mode == "refined_reference" else chosen_ref.source
+            provider_name = f"{chosen_ref.source}_refined" if effective_source_mode == "refined_reference" else chosen_ref.source
         else:
+            # Offline unit-test mode only (use_fast_offline=True)
             chosen_source_sha = ""
             chosen_source_path = ""
-            active_providers = [CuratedFallbackProvider()] if use_fast_offline else BATCH_PROVIDERS_AI_LIVE
             try:
                 provider_name, raw_bytes = await generate_with_fallback(
-                    active_providers,
+                    [CuratedFallbackProvider()],
                     prompt=prompt,
                     negative=NEGATIVE_PROMPT,
                     width=w,
@@ -549,7 +540,7 @@ async def _generate_single_unique_item(
                     skip_library=True,
                 )
             except Exception as gen_err:
-                logger.info("Live AI generation unavailable for %s (attempt %s): %s", deity.id, attempt + 1, gen_err)
+                logger.info("Offline fallback unavailable for %s: %s", deity.id, gen_err)
                 break
 
         out_path = postprocess_image(
@@ -558,7 +549,7 @@ async def _generate_single_unique_item(
             size_str=size,
             add_frame=add_frame,
             add_mantra_overlay=add_mantra_overlay,
-            trim_bottom_badge=(provider_name == "pollinations"),
+            trim_bottom_badge=False,
         )
         quality = validate_image_quality(out_path)
 
@@ -760,33 +751,52 @@ async def generate_unique_lord_batch(
         reconcile_posted_history_and_ledger(db)
 
     batch_id = f"batch_{datetime.now(IST).strftime('%Y%m%d_%H%M')}_{uuid.uuid4().hex[:6]}"
-    want_ai = (source_mode == "ai_traditional") or use_fast_offline
+    # Strictly enforce real search-sourced deity images in live mode (zero AI generation!)
+    effective_source_mode = "best_quality" if source_mode == "ai_traditional" else source_mode
 
-    # First select deities with genuinely unused, never-posted references
+    # First select deities with genuinely unused, never-posted authentic search references
     deities = pick_diverse_deities(
         db,
-        count=max(count + 4, 15) if not use_fast_offline else count,
-        require_real_reference=not want_ai,
+        count=max(count + 6, 18) if not use_fast_offline else count,
+        require_real_reference=not use_fast_offline,
     )
 
     prefetch_triggered = False
-    # If unused local references are fewer than requested, trigger background fetch for fresh images
-    # AND include additional approved Hindu Gods so AI providers can generate brand-new artwork!
+    # If unused real search references are fewer than requested, run automated Playwright
+    # Google Images ("Hindu Deities") + Bing Images ("Hindu Deities 4K") collection — NEVER AI!
     if not use_fast_offline and len(deities) < count:
         try:
-            from app.services.free_sources_downloader import start_smart_prefetch_latest
+            from app.services.free_sources_downloader import (
+                DEFAULT_BING_QUERY,
+                DEFAULT_GOOGLE_QUERY,
+                DEFAULT_SOURCES,
+                find_deities_needing_fresh_images,
+                run_free_sources_download_job,
+                start_smart_prefetch_latest,
+            )
 
-            start_smart_prefetch_latest(target_format=size, images_per_deity=2, show_browser=False)
+            needing = find_deities_needing_fresh_images(max_deities=max(12, count + 2))
+            await run_free_sources_download_job(
+                sources=list(DEFAULT_SOURCES),
+                use_live_browser=True,
+                show_browser=False,
+                target_format=size,
+                images_per_deity=2,
+                only_missing=False,
+                deity_ids=needing or None,
+                google_query=DEFAULT_GOOGLE_QUERY,
+                bing_query=DEFAULT_BING_QUERY,
+            )
             prefetch_triggered = True
+            deities = pick_diverse_deities(
+                db,
+                count=max(count + 6, 18),
+                require_real_reference=True,
+            )
+            if len(deities) < count:
+                start_smart_prefetch_latest(target_format=size, images_per_deity=2, show_browser=False)
         except Exception as pf_err:
-            logger.debug("Auto prefetch trigger skipped: %s", pf_err)
-
-        extended = pick_diverse_deities(db, count=max(count + 4, 15), require_real_reference=False)
-        existing_ids = {d.id for d in deities}
-        for d in extended:
-            if d.id not in existing_ids:
-                deities.append(d)
-                existing_ids.add(d.id)
+            logger.debug("Auto Playwright image search replenish note: %s", pf_err)
 
     slots = compute_next_ist_slots(db, count=count)
     generated_items: list[Generation] = []
@@ -811,9 +821,9 @@ async def generate_unique_lord_batch(
             language=language,
             batch_id=batch_id,
             slot_label=slot_label,
-            source_mode=source_mode,
+            source_mode=effective_source_mode,
             use_fast_offline=use_fast_offline,
-            include_ai_disclosure=include_ai_disclosure,
+            include_ai_disclosure=False,
             add_frame=add_frame,
             add_mantra_overlay=add_mantra_overlay,
             batch_seen_shas=batch_seen_shas,
@@ -980,36 +990,17 @@ async def regenerate_review_item(db: Session, generation_id: int) -> Generation:
         raw_bytes = refine_reference_image(load_reference_bytes_clean(alt_ref), style=next_style)
         provider_name = f"{alt_ref.source}_refined"
     else:
-        # Never fall back to already-posted references! Generate a brand-new live AI image instead.
-        try:
-            provider_name, raw_bytes = await generate_with_fallback(
-                BATCH_PROVIDERS_AI_LIVE,
-                prompt=prompt,
-                negative=NEGATIVE_PROMPT,
-                width=w,
-                height=h,
-                seed=seed,
-                db=db,
-                deity_id=deity.id,
-                deity_name=deity.name,
-                iconography=deity.iconography,
-                mantra=deity.mantra,
-                style=next_style,
-                occasion_name=occasion.name if occasion else "Devotional Blessings",
-                skip_library=True,
-            )
-        except Exception as err:
-            raise ValueError(
-                f"Could not find a new zero-text, never-posted image for {deity.name} right now "
-                "(all local refs were already used and live web/AI sources returned no clean match). "
-                "Try 'Replace Art' or click 'Recreate' again in a moment."
-            ) from err
+        # Strictly prohibit AI-generated deity images — never fall back to AI providers!
+        raise ValueError(
+            f"Could not find a new authentic, zero-text, never-posted image for {deity.name} from Google/Bing Images right now "
+            "(AI deity image generation is strictly disabled). Try 'Start Playwright Download' or 'Replace Art'."
+        )
 
     out_path = postprocess_image(
         raw_bytes=raw_bytes,
         deity=deity,
         size_str=old.size,
-        trim_bottom_badge=(provider_name == "pollinations"),
+        trim_bottom_badge=False,
     )
     quality = validate_image_quality(out_path)
     if not quality.passed:

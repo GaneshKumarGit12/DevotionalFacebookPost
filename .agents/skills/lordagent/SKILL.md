@@ -39,7 +39,8 @@ C:\DevotionalFacebookpostTool\
 │   │   └── services/
 │   │       ├── crypto.py           # Fernet encryption for Graph API tokens
 │   │       ├── prompt_builder.py   # Master devotional prompt, 6 styles, negative prompt, safety filter
-│   │       ├── image_providers/    # Pollinations -> HF FLUX -> Stable Horde -> Local SD -> fallback_art
+│   │       ├── image_providers/    # CuratedLibraryProvider ONLY (real search-sourced images; AI deity generation disabled)
+│   │       ├── free_sources_downloader.py # Playwright automated Google Images ("Hindu Deities") & Bing Images ("Hindu Deities 4K") collector + AI-art rejection + 4-layer dedupe
 │   │       ├── image_post.py       # Pillow crop/resize, gold temple frame, mantra overlay, watermark
 │   │       ├── caption.py          # 13-language template engine + optional Gemini/Ollama LLM
 │   │       ├── hashtags.py         # Shuffled balanced hashtag pools (core + deity + occasion + reach)
@@ -81,20 +82,28 @@ Always preserve the clean, serene devotional aesthetic:
 
 ## 4. Business, Respectful Content & Facebook Publishing Rules
 
-1. **Respectful Devotional Guardrails**:
+1. **Strict Zero AI-Generated Deity Images Policy**:
+   - **NEVER** use AI image generation (Pollinations, Hugging Face, Stable Horde, Local SD, Midjourney, DALL-E, etc.) for any Hindu deity content. AI deity images appear unnatural, distorted, or disrespectful.
+   - Source **only real, authentic, high-quality Hindu deity images** via Playwright automated image search:
+     - **Google Images**: Open Google Images via Playwright and search for `"Hindu Deities"` (plus per-deity authentic queries as needed), honestly skipping any CAPTCHA/bot gate without bypassing.
+     - **Bing Images**: Open Bing Images via Playwright, automatically enter `"Hindu Deities 4K"` into the Bing Images search box (plus per-deity 4K queries as needed), and collect clean high-resolution deity images.
+   - Enforce strict 4-layer deduplication (SHA-256 + perceptual dHash/mirror-dHash/aHash + `posted_images` + `content_ledger` + `downloaded_assets`) across all previously posted Facebook content, reject AI-art domains/titles and watermarks/text overlays, and verify 100% Facebook policy compliance.
+2. **Respectful Devotional Guardrails**:
    - Never remove or weaken `DISALLOWED_PATTERNS` or `NEGATIVE_PROMPT` in `backend/app/services/prompt_builder.py`.
-   - Keep captions warm, authentic, and respectful — never make guaranteed miracle claims.
-2. **Windows Indic Font Rendering**:
+   - Keep captions warm, authentic, timeless (no Day/Date/Time), and respectful — never make guaranteed miracle claims.
+3. **Windows Indic Font Rendering**:
    - In Pillow (`fallback_art.py`, `image_post.py`), always prioritize `Nirmala.ttc` (Windows 11 TrueType Collection, index 0 regular / 1 bold) so Devanagari (`ॐ`), Telugu, Tamil, and Kannada glyphs never render as tofu boxes.
-3. **Dual Facebook Publishing**:
+4. **Dual Facebook Publishing**:
    - **Edge Browser Automation**: Uses the persistent Edge profile configured in `.env` (`FB_BROWSER_SESSION_DIR`, defaulting to `./user_data/automation_session`, never committed to Git). Uses `page.keyboard.insert_text()` line-by-line with `Shift+Enter` so Telugu/Hindi/emoji text never drops characters.
    - **Graph API**: Encrypts all Page Access Tokens with Fernet (`services/crypto.py`); never return plaintext tokens in API responses or logs.
 
 ---
 
-## 5. Mandatory Verification Protocol
+## 5. Mandatory Verification & Production Deployment Protocol
 
 After ANY edit to code, schema, business logic, or UI:
-1. **Frontend build**: `cd C:\DevotionalFacebookpostTool\frontend && npm run build` (must exit 0 with zero TS errors).
+1. **Frontend build**: `cd C:\DevotionalFacebookpostTool\frontend && npm run build` and `npm run build:pages` (must exit 0 with zero TS errors so both `frontend/dist` and GitHub Pages `docs/` + `index.html` stay in sync).
 2. **Backend tests**: `cd C:\DevotionalFacebookpostTool\backend && .\.venv\Scripts\pytest.exe -v` (all tests must pass; add tests for new endpoints/features).
 3. **Production sync**: Because `backend/app/main.py` serves `frontend/dist` at `http://127.0.0.1:8000`, always run `npm run build` after frontend edits and restart uvicorn if backend Python files changed.
+4. **Commit & Push to Production Server (MANDATORY)**:
+   - Once everything is completed, commit the changes and push them to the production server (`git push origin main`, which triggers Render production deployment and updates GitHub Pages). Always include this step in the LordAgent workflow whenever committing or deploying changes.

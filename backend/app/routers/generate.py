@@ -23,25 +23,16 @@ from app.services.image_post import (
     refine_reference_image,
 )
 from app.services.image_providers import (
-    CuratedFallbackProvider,
     CuratedLibraryProvider,
-    HuggingFaceProvider,
-    LocalSDProvider,
-    PollinationsProvider,
-    StableHordeProvider,
     generate_with_fallback,
 )
 from app.services.prompt_builder import NEGATIVE_PROMPT, build_prompt, parse_size
 
 router = APIRouter(prefix="/api", tags=["generate"])
 
+# Strictly real authentic image search & curated library only — AI deity generation is prohibited
 PROVIDERS = [
     CuratedLibraryProvider(),
-    PollinationsProvider(),
-    HuggingFaceProvider(),
-    StableHordeProvider(),
-    LocalSDProvider(),
-    CuratedFallbackProvider(),
 ]
 
 
@@ -86,22 +77,64 @@ async def generate_full_post(req: GenerateRequest, db: Session = Depends(get_db)
     seed = req.seed if req.seed is not None else random.randint(1, 999_999_999)
     w, h = parse_size(req.size)
 
-    provider_name, raw_bytes = await generate_with_fallback(
-        PROVIDERS,
-        prompt=prompt,
-        negative=NEGATIVE_PROMPT,
-        width=w,
-        height=h,
-        seed=seed,
-        db=db,
-        allow_used_reference=False,
-        deity_id=deity.id,
-        deity_name=deity.name,
-        iconography=deity.iconography,
-        mantra=deity.mantra,
-        style=req.style,
-        occasion_name=occasion.name if occasion else "Daily Blessings",
-    )
+    try:
+        provider_name, raw_bytes = await generate_with_fallback(
+            PROVIDERS,
+            prompt=prompt,
+            negative=NEGATIVE_PROMPT,
+            width=w,
+            height=h,
+            seed=seed,
+            db=db,
+            allow_used_reference=False,
+            deity_id=deity.id,
+            deity_name=deity.name,
+            iconography=deity.iconography,
+            mantra=deity.mantra,
+            style=req.style,
+            occasion_name=occasion.name if occasion else "Daily Blessings",
+        )
+    except RuntimeError:
+        # On-demand real image search via Playwright (Google Images + Bing Images) — never AI-generated
+        from app.services.free_sources_downloader import (
+            DEFAULT_SOURCES,
+            run_free_sources_download_job,
+        )
+
+        await run_free_sources_download_job(
+            sources=list(DEFAULT_SOURCES),
+            use_live_browser=True,
+            show_browser=False,
+            target_format=req.size,
+            images_per_deity=2,
+            only_missing=False,
+            deity_ids=[deity.id],
+        )
+        try:
+            provider_name, raw_bytes = await generate_with_fallback(
+                PROVIDERS,
+                prompt=prompt,
+                negative=NEGATIVE_PROMPT,
+                width=w,
+                height=h,
+                seed=seed,
+                db=db,
+                allow_used_reference=False,
+                deity_id=deity.id,
+                deity_name=deity.name,
+                iconography=deity.iconography,
+                mantra=deity.mantra,
+                style=req.style,
+                occasion_name=occasion.name if occasion else "Daily Blessings",
+            )
+        except RuntimeError as err:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"No unused authentic search image available for {deity.name} right now "
+                    "(AI deity image generation is disabled). Run Playwright Image Search or upload a real devotional photo."
+                ),
+            ) from err
 
     out_path = postprocess_image(
         raw_bytes=raw_bytes,
@@ -111,7 +144,7 @@ async def generate_full_post(req: GenerateRequest, db: Session = Depends(get_db)
         add_mantra_overlay=req.add_mantra_overlay,
         add_watermark=req.add_watermark,
         watermark_text=req.watermark_text or "Devotional Post Studio",
-        trim_bottom_badge=(provider_name == "pollinations"),
+        trim_bottom_badge=False,
     )
 
     caption, hashtags = await generate_caption_and_hashtags(
@@ -175,20 +208,63 @@ async def generate_image_only(req: GenerateImageRequest, db: Session = Depends(g
     seed = req.seed if req.seed is not None else random.randint(1, 999_999_999)
     w, h = parse_size(req.size)
 
-    provider_name, raw_bytes = await generate_with_fallback(
-        PROVIDERS,
-        prompt=prompt,
-        negative=NEGATIVE_PROMPT,
-        width=w,
-        height=h,
-        seed=seed,
-        deity_id=deity.id,
-        deity_name=deity.name,
-        iconography=deity.iconography,
-        mantra=deity.mantra,
-        style=req.style,
-        occasion_name="Sacred Blessings",
-    )
+    try:
+        provider_name, raw_bytes = await generate_with_fallback(
+            PROVIDERS,
+            prompt=prompt,
+            negative=NEGATIVE_PROMPT,
+            width=w,
+            height=h,
+            seed=seed,
+            db=db,
+            allow_used_reference=False,
+            deity_id=deity.id,
+            deity_name=deity.name,
+            iconography=deity.iconography,
+            mantra=deity.mantra,
+            style=req.style,
+            occasion_name="Sacred Blessings",
+        )
+    except RuntimeError:
+        from app.services.free_sources_downloader import (
+            DEFAULT_SOURCES,
+            run_free_sources_download_job,
+        )
+
+        await run_free_sources_download_job(
+            sources=list(DEFAULT_SOURCES),
+            use_live_browser=True,
+            show_browser=False,
+            target_format=req.size,
+            images_per_deity=2,
+            only_missing=False,
+            deity_ids=[deity.id],
+        )
+        try:
+            provider_name, raw_bytes = await generate_with_fallback(
+                PROVIDERS,
+                prompt=prompt,
+                negative=NEGATIVE_PROMPT,
+                width=w,
+                height=h,
+                seed=seed,
+                db=db,
+                allow_used_reference=False,
+                deity_id=deity.id,
+                deity_name=deity.name,
+                iconography=deity.iconography,
+                mantra=deity.mantra,
+                style=req.style,
+                occasion_name="Sacred Blessings",
+            )
+        except RuntimeError as err:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"No unused authentic search image available for {deity.name} right now "
+                    "(AI deity image generation is disabled). Run Playwright Image Search or upload a real devotional photo."
+                ),
+            ) from err
 
     out_path = postprocess_image(
         raw_bytes=raw_bytes,
@@ -198,7 +274,7 @@ async def generate_image_only(req: GenerateImageRequest, db: Session = Depends(g
         add_mantra_overlay=req.add_mantra_overlay,
         add_watermark=req.add_watermark,
         watermark_text=req.watermark_text or "Devotional Post Studio",
-        trim_bottom_badge=(provider_name == "pollinations"),
+        trim_bottom_badge=False,
     )
 
     if req.generation_id:
@@ -372,35 +448,10 @@ async def generate_with_reference(
 
     prompt = f"{base_prompt} Guided by reference palette: {palette_hint}."
 
-    if reference_mode == "ai_guided":
-        # Try fast AI generation guided by the pasted reference palette; fall back smoothly to refined reference
-        ai_providers = [PollinationsProvider(), HuggingFaceProvider()]
-        try:
-            provider_name, raw_out = await generate_with_fallback(
-                ai_providers,
-                prompt=prompt,
-                negative=NEGATIVE_PROMPT,
-                width=w,
-                height=h,
-                seed=seed,
-                deity_id=deity.id,
-                deity_name=deity.name,
-                iconography=f"{deity.iconography}, matching reference palette {palette_hint}",
-                mantra=deity.mantra,
-                style=style,
-                occasion_name=occasion.name if occasion else "Daily Blessings",
-            )
-            trim_badge = provider_name == "pollinations"
-            provider_name = f"{provider_name}_ref_guided"
-        except Exception:
-            raw_out = refine_reference_image(raw_ref, style=style)
-            provider_name = "reference_refined"
-            trim_badge = False
-    else:
-        # Fast devotional refinement of the pasted reference image (<0.5s generation time!)
-        raw_out = refine_reference_image(raw_ref, style=style)
-        provider_name = "reference_refined"
-        trim_badge = False
+    # AI deity image generation is strictly disabled — always refine the authentic user reference image directly
+    raw_out = refine_reference_image(raw_ref, style=style)
+    provider_name = "reference_refined"
+    trim_badge = False
 
     out_path = postprocess_image(
         raw_bytes=raw_out,

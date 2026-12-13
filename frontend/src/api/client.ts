@@ -230,7 +230,7 @@ const liveApi = {
     size: string;
     language: string;
     caption_mode: "template" | "llm";
-    reference_mode: "refine" | "ai_guided";
+    reference_mode: "refine";
     extra_prompt?: string;
     add_frame: boolean;
     add_mantra_overlay: boolean;
@@ -375,7 +375,7 @@ const liveApi = {
     count?: number;
     language?: string;
     size?: string;
-    source_mode?: "best_quality" | "refined_reference" | "ai_traditional";
+    source_mode?: "best_quality" | "refined_reference";
     add_frame?: boolean;
     add_mantra_overlay?: boolean;
     include_ai_disclosure?: boolean;
@@ -397,7 +397,7 @@ const liveApi = {
     count?: number;
     language?: string;
     size?: string;
-    source_mode?: "best_quality" | "refined_reference" | "ai_traditional";
+    source_mode?: "best_quality" | "refined_reference";
     add_frame?: boolean;
     add_mantra_overlay?: boolean;
     include_ai_disclosure?: boolean;
@@ -517,6 +517,8 @@ const liveApi = {
     images_per_deity: number;
     only_missing: boolean;
     deity_ids?: string[];
+    google_query?: string;
+    bing_query?: string;
   }) =>
     apiFetch<DownloadJobStatus>("/api/batch/references/download", {
       method: "POST",
@@ -590,6 +592,8 @@ const liveApi = {
     target_format?: string;
     images_per_deity?: number;
     show_browser?: boolean;
+    google_query?: string;
+    bing_query?: string;
   }) =>
     apiFetch<DownloadJobStatus>("/api/batch/references/prefetch-latest", {
       method: "POST",
@@ -597,6 +601,8 @@ const liveApi = {
         target_format: body?.target_format ?? "1080x1350",
         images_per_deity: body?.images_per_deity ?? 2,
         show_browser: body?.show_browser ?? false,
+        google_query: body?.google_query ?? "Hindu Deities",
+        bing_query: body?.bing_query ?? "Hindu Deities 4K",
       }),
     }),
 };

@@ -79,15 +79,15 @@ except ImportError:
 FREE_SOURCE_CATALOG: dict[str, dict[str, str]] = {
     "google_images": {
         "id": "google_images",
-        "label": "Google Images (Hindu God Search)",
+        "label": "Google Images (\"Hindu Deities\" Search)",
         "hub_url": "https://www.google.com/imghp",
-        "license": "Web Search Reference (Verify Attribution)",
+        "license": "Web Search Reference (Authentic Non-AI)",
     },
     "bing_images": {
         "id": "bing_images",
-        "label": "Bing Images (HD Devotional Search)",
+        "label": "Bing Images (\"Hindu Deities 4K\" Search)",
         "hub_url": "https://www.bing.com/images",
-        "license": "Web Search Reference (Verify Attribution)",
+        "license": "Web Search Reference (Authentic Non-AI)",
     },
     "pixabay_images": {
         "id": "pixabay_images",
@@ -109,7 +109,9 @@ FREE_SOURCE_CATALOG: dict[str, dict[str, str]] = {
     },
 }
 
-DEFAULT_SOURCES = ["bing_images", "google_images", "pixabay_photos", "unsplash", "pixabay_images"]
+DEFAULT_GOOGLE_QUERY = "Hindu Deities"
+DEFAULT_BING_QUERY = "Hindu Deities 4K"
+DEFAULT_SOURCES = ["google_images", "bing_images"]
 
 # Per-deity exact search terms (NEVER generic 'hindu deity' or 'hindu god')
 # (folder_name, canonical_deity_id, primary_search_query, unsplash_slug)
@@ -218,6 +220,48 @@ BLOCKED_AD_URL_TOKENS = (
     "user_image",
     "/static/",
     "placeholder",
+    # Strictly exclude AI-generated deity artwork hosts & URL markers
+    "midjourney",
+    "dall-e",
+    "dalle",
+    "stablediffusion",
+    "stable-diffusion",
+    "ai-generated",
+    "aigenerated",
+    "ai_generated",
+    "free-ai-image",
+    "leonardo.ai",
+    "playgroundai",
+    "civitai",
+    "prompthero",
+    "lexica.art",
+    "nightcafe",
+    "seaart",
+    "ideogram",
+    "craiyon",
+    "openart.ai",
+    "dreamstudio",
+    "tensor.art",
+    "krea.ai",
+    "firefly.adobe",
+    "bing.com/images/create",
+    "th.bing.com/th/id/oig",
+    "oig1.bing",
+    "oig2.bing",
+    "oig3.bing",
+    "oig4.bing",
+    "pollinations.ai",
+    "huggingface.co",
+)
+
+AI_GENERATED_PATTERN = re.compile(
+    r"\b("
+    r"ai[\s_-]*generated|ai[\s_-]*art|ai[\s_-]*image|ai[\s_-]*wallpaper|ai[\s_-]*illustration|ai[\s_-]*render|"
+    r"midjourney|dall[\s-]*e|stable[\s_-]*diffusion|flux[\s_-]*ai|leonardo[\s.]*ai|"
+    r"bing[\s_-]*image[\s_-]*creator|ideogram|nightcafe|civitai|prompt[\s_-]*hero|"
+    r"generated[\s_-]*by[\s_-]*ai|made[\s_-]*with[\s_-]*ai|created[\s_-]*with[\s_-]*ai"
+    r")\b",
+    flags=re.IGNORECASE,
 )
 
 CAPTCHA_DETECTION_TOKENS = (
@@ -340,6 +384,8 @@ def validate_candidate_deity_match(
     title_and_page = f"{title_clean} {page_url}"
 
     if title_clean:
+        if AI_GENERATED_PATTERN.search(title_clean):
+            return False, "ai_generated_rejected"
         if not is_devotional_title_clean(title_clean):
             return False, "offtopic_title"
         if VECTOR_CLIPART_PATTERN.search(title_clean):
@@ -347,9 +393,12 @@ def validate_candidate_deity_match(
         if OFFTOPIC_NON_DEVOTIONAL_PATTERN.search(title_clean):
             return False, "non_devotional_or_product"
 
-    # Also check URL slug for obvious commercial / animal / non-devotional tokens
+    # Also check URL slug for AI-generated markers or commercial / animal / non-devotional tokens
     url_slug = f"{page_url} {image_url}"
-    if OFFTOPIC_NON_DEVOTIONAL_PATTERN.search(re.sub(r"[-_/]+", " ", url_slug)):
+    url_slug_norm = re.sub(r"[-_/]+", " ", url_slug)
+    if AI_GENERATED_PATTERN.search(url_slug_norm):
+        return False, "ai_generated_url_rejected"
+    if OFFTOPIC_NON_DEVOTIONAL_PATTERN.search(url_slug_norm):
         return False, "non_devotional_url"
 
     # STRICT mandatory exact-deity match: NEVER fall back to generic 'hindu'/'god'/'temple'
@@ -403,32 +452,32 @@ def upgrade_image_url_resolution(url: str, source_id: str) -> str:
     return url
 
 
-# Rotating exact search queries per deity (NO generic 'hindu god'/'hindu deity' fallbacks!)
+# Rotating authentic real-photo & traditional-painting 4K queries per deity (never AI art!)
 DEITY_ROTATING_QUERIES: dict[str, list[str]] = {
-    "ganesha": ["lord ganesha vinayaka hd wallpaper", "sri siddhi vinayaka traditional painting", "ganpati idol temple photo"],
-    "shiva": ["lord shiva mahadev hd wallpaper", "bholenath shiva traditional painting", "shiva meditation statue photo"],
-    "vishnu": ["lord maha vishnu hd wallpaper", "sri narayana vishnu traditional painting", "lord vishnu idol photo"],
-    "krishna": ["lord sri krishna flute hd wallpaper", "bal gopal krishna traditional painting", "vrindavan krishna idol photo"],
-    "rama": ["lord sri rama traditional painting hd", "sri rama sita pattabhishekam wallpaper", "ayodhya ram lalla sri rama photo"],
-    "hanuman": ["lord hanuman ji hd wallpaper", "sri anjaneya swamy traditional painting", "bajrangbali hanuman idol photo"],
-    "lakshmi": ["goddess maha lakshmi lotus hd wallpaper", "sri lakshmi devi traditional painting", "ashtalakshmi goddess idol photo"],
-    "saraswati": ["goddess saraswati veena hd wallpaper", "maa saraswati traditional painting", "sri saraswati devi idol photo"],
-    "durga": ["goddess maa durga lion hd wallpaper", "sri durga devi traditional painting", "mahishasura mardini durga idol photo"],
-    "parvati": ["goddess parvati shiva traditional painting hd", "maa parvati gauri devotional wallpaper", "uma maheshwara parvati art"],
-    "kali": ["maa kali goddess traditional painting hd", "goddess maha kali dakshineswar photo", "sri kali mata devotional wallpaper"],
-    "venkateswara": ["sri venkateswara swamy tirupati balaji hd", "tirupati balaji venkateswara idol photo", "sri venkateswara traditional painting"],
-    "murugan": ["lord murugan kartikeya hd wallpaper", "subramanya swamy murugan traditional painting", "lord kartikeya peacock idol photo"],
-    "ayyappa": ["swami ayyappa sabarimala hd wallpaper", "lord ayyappa swamy traditional painting", "sri dharma sastha ayyappa idol photo"],
-    "jagannath": ["lord jagannath puri idol hd wallpaper", "jagannath balabhadra subhadra traditional painting", "sri jagannath swamy temple photo"],
-    "brahma": ["lord brahma hindu god four heads painting", "brahma dev lotus traditional art hd", "bhagwan brahma hindu deity wallpaper"],
-    "radha_krishna": ["radha krishna divine painting hd", "sri radha krishna vrindavan wallpaper", "radhe krishna traditional art"],
-    "narasimha": ["sri lakshmi narasimha swamy hd wallpaper", "lord narasimha swamy traditional painting", "lakshmi narasimha idol temple photo"],
-    "nataraja": ["shiva nataraja bronze statue hd", "lord nataraja cosmic dance painting", "chidambaram nataraja wallpaper"],
-    "surya": ["surya dev sun god seven horses chariot hd", "lord surya narayana traditional painting", "surya bhagwan devotional wallpaper"],
-    "dattatreya": ["sri dattatreya swamy hd wallpaper", "lord dattatreya traditional painting", "gurudev datta dattatreya photo"],
-    "vittala": ["lord vitthal rukmini pandharpur hd", "sri panduranga vithoba idol photo", "vitthal mauli pandharpur wallpaper"],
-    "shirdi_sai": ["shirdi sai baba hd wallpaper", "sri sai baba samadhi mandir photo", "shirdi sai baba blessings photo"],
-    "navagraha": ["navagraha hindu temple idols photo", "navagraha nine planets hindu painting hd", "navagraha devata traditional art"],
+    "ganesha": ["lord ganesha temple idol 4k", "sri siddhi vinayaka traditional painting 4k", "ganpati murti darshan hd photo"],
+    "shiva": ["lord shiva temple idol 4k", "mahadev shiva traditional painting 4k", "shiva lingam temple darshan hd photo"],
+    "vishnu": ["lord maha vishnu temple idol 4k", "sri narayana vishnu traditional painting 4k", "lord vishnu murti darshan photo"],
+    "krishna": ["lord sri krishna temple idol 4k", "radha krishna traditional painting 4k", "vrindavan krishna murti darshan photo"],
+    "rama": ["lord sri rama temple idol 4k", "ayodhya ram lalla sri rama darshan 4k", "sri rama traditional tanjore painting"],
+    "hanuman": ["lord hanuman temple idol 4k", "sri anjaneya swamy traditional painting 4k", "bajrangbali hanuman murti darshan photo"],
+    "lakshmi": ["goddess maha lakshmi temple idol 4k", "sri lakshmi devi traditional painting 4k", "ashtalakshmi goddess murti photo"],
+    "saraswati": ["goddess saraswati veena traditional painting 4k", "maa saraswati temple idol 4k", "sri saraswati devi murti photo"],
+    "durga": ["goddess maa durga temple idol 4k", "sri durga devi traditional painting 4k", "durga puja pandal idol 4k photo"],
+    "parvati": ["goddess parvati temple idol 4k", "maa parvati traditional painting 4k", "uma maheshwara traditional painting"],
+    "kali": ["maa kali dakshineswar temple idol 4k", "goddess maha kali traditional painting 4k", "sri kali mata murti darshan photo"],
+    "venkateswara": ["sri venkateswara swamy tirupati balaji 4k", "tirupati balaji temple idol photo", "sri venkateswara traditional tanjore painting"],
+    "murugan": ["lord murugan temple idol 4k", "subramanya swamy murugan traditional painting 4k", "lord kartikeya murti darshan photo"],
+    "ayyappa": ["swami ayyappa sabarimala idol 4k", "lord ayyappa swamy traditional painting 4k", "sri dharma sastha ayyappa temple photo"],
+    "jagannath": ["lord jagannath puri temple idol 4k", "jagannath balabhadra subhadra traditional painting", "sri jagannath swamy rath yatra photo"],
+    "brahma": ["lord brahma pushkar temple idol 4k", "brahma dev traditional painting 4k", "bhagwan brahma hindu deity traditional art"],
+    "radha_krishna": ["radha krishna temple idol 4k", "sri radha krishna vrindavan darshan 4k", "radha krishna traditional tanjore painting"],
+    "narasimha": ["sri lakshmi narasimha swamy temple idol 4k", "lord narasimha swamy traditional painting 4k", "lakshmi narasimha murti darshan photo"],
+    "nataraja": ["shiva nataraja bronze statue 4k", "chidambaram nataraja temple photo", "lord nataraja traditional painting 4k"],
+    "surya": ["surya dev sun god temple idol 4k", "lord surya narayana traditional painting 4k", "surya bhagwan konark temple photo"],
+    "dattatreya": ["sri dattatreya swamy temple idol 4k", "lord dattatreya traditional painting 4k", "gurudev datta dattatreya darshan photo"],
+    "vittala": ["lord vitthal rukmini pandharpur idol 4k", "sri panduranga vithoba temple darshan photo", "vitthal mauli pandharpur 4k"],
+    "shirdi_sai": ["shirdi sai baba samadhi mandir 4k", "sri sai baba shirdi temple darshan photo", "shirdi sai baba real idol photo"],
+    "navagraha": ["navagraha hindu temple idols 4k", "navagraha nine planets traditional painting", "navagraha devata temple photo"],
 }
 
 
@@ -899,26 +948,202 @@ async def _extract_candidates_unsplash_http(
     return out
 
 
+def infer_exact_deity_from_candidate(
+    alt: str,
+    page_url: str = "",
+    image_url: str = "",
+    *,
+    allowed_deity_ids: set[str] | None = None,
+) -> tuple[str, str] | None:
+    """
+    Classifies a broad search result (e.g. from Google Images 'Hindu Deities' or
+    Bing Images 'Hindu Deities 4K') into an exact canonical (folder_name, deity_id).
+    Returns None if the candidate is AI-generated, off-topic, generic, or ambiguous.
+    """
+    combined = f"{alt or ''} {page_url or ''} {image_url or ''}"
+    for folder_name, deity_id, _, _ in DEITY_FREE_SPECS:
+        if allowed_deity_ids is not None and deity_id not in allowed_deity_ids:
+            continue
+        ok, _reason = validate_candidate_deity_match(deity_id, alt or "", page_url or "", image_url or "")
+        if ok:
+            return folder_name, deity_id
+    # Secondary check on signature keywords if primary order had companion overlap
+    low = re.sub(r"[-_/]+", " ", combined.lower())
+    for folder_name, deity_id, _, _ in DEITY_FREE_SPECS:
+        if allowed_deity_ids is not None and deity_id not in allowed_deity_ids:
+            continue
+        sigs = PRIMARY_DEITY_SIGNATURES.get(deity_id, ())
+        if any(re.search(rf"\b{re.escape(s)}\b", low) for s in sigs):
+            ok, _reason = validate_candidate_deity_match(deity_id, alt or "", page_url or "", image_url or "")
+            if ok:
+                return folder_name, deity_id
+    return None
+
+
+async def _submit_google_images_search_box(page: Any, query: str) -> tuple[bool, bool]:
+    """
+    Opens Google Images (https://www.google.com/imghp?hl=en), types `query` (e.g. 'Hindu Deities')
+    into the Google Images search box, and submits via Enter.
+    Honestly checks for CAPTCHA / Google '/sorry/' without ever attempting to bypass it.
+    Returns (submitted_ok, was_bot_blocked).
+    """
+    try:
+        cur = (getattr(page, "url", "") or "").lower()
+        if "google.com/imghp" not in cur and "google.com/search" not in cur:
+            await page.goto("https://www.google.com/imghp?hl=en", wait_until="domcontentloaded", timeout=35000)
+            await asyncio.sleep(1.5)
+    except Exception as exc:
+        logger.warning("Google Images home navigation failed: %s", exc)
+        return False, False
+
+    try:
+        current_url = page.url or ""
+        page_title = await page.title()
+        body_snippet = await page.evaluate("() => (document.body?.innerText || '').slice(0, 700)")
+    except Exception:
+        current_url, page_title, body_snippet = "", "", ""
+
+    if page_has_bot_challenge(page_title, body_snippet, current_url):
+        return False, True
+
+    # Dismiss optional Google cookie consent dialog if displayed
+    try:
+        for btn_text in ("Accept all", "Reject all", "I agree"):
+            btn = page.locator(f'button:has-text("{btn_text}")').first
+            if await btn.is_visible(timeout=800):
+                await btn.click(timeout=2000)
+                await asyncio.sleep(0.8)
+                break
+    except Exception:
+        pass
+
+    # Locate the Google Images search box, enter the keyword, and submit
+    try:
+        search_box = page.locator('textarea[name="q"], input[name="q"]').first
+        await search_box.wait_for(state="visible", timeout=8000)
+        await search_box.click(timeout=3000)
+        await search_box.fill("")
+        await search_box.type(query, delay=35)
+        await search_box.press("Enter")
+        await page.wait_for_load_state("domcontentloaded", timeout=25000)
+        await asyncio.sleep(2.2)
+    except Exception as exc:
+        logger.warning("Google Images search box entry failed for '%s': %s", query, exc)
+        return False, False
+
+    try:
+        current_url = page.url or ""
+        page_title = await page.title()
+        body_snippet = await page.evaluate("() => (document.body?.innerText || '').slice(0, 700)")
+    except Exception:
+        current_url, page_title, body_snippet = "", "", ""
+
+    if page_has_bot_challenge(page_title, body_snippet, current_url):
+        return False, True
+
+    return True, False
+
+
+async def _submit_bing_images_search_box(page: Any, query: str) -> tuple[bool, bool]:
+    """
+    Opens Bing Images (https://www.bing.com/images), automatically enters `query`
+    (e.g. 'Hindu Deities 4K') into the Bing Images search box, and submits.
+    Honestly checks for any bot challenge without ever attempting to bypass it.
+    Returns (submitted_ok, was_bot_blocked).
+    """
+    try:
+        cur = (getattr(page, "url", "") or "").lower()
+        if "bing.com/images" not in cur:
+            await page.goto("https://www.bing.com/images", wait_until="domcontentloaded", timeout=35000)
+            await asyncio.sleep(1.5)
+    except Exception as exc:
+        logger.warning("Bing Images home navigation failed: %s", exc)
+        return False, False
+
+    try:
+        current_url = page.url or ""
+        page_title = await page.title()
+        body_snippet = await page.evaluate("() => (document.body?.innerText || '').slice(0, 700)")
+    except Exception:
+        current_url, page_title, body_snippet = "", "", ""
+
+    if page_has_bot_challenge(page_title, body_snippet, current_url):
+        return False, True
+
+    # Dismiss optional Bing cookie banner if present
+    try:
+        acc = page.locator('#bnp_btn_accept, button:has-text("Accept")').first
+        if await acc.is_visible(timeout=800):
+            await acc.click(timeout=2000)
+            await asyncio.sleep(0.5)
+    except Exception:
+        pass
+
+    # Locate the Bing Images search box, clear, enter the keyword (e.g. 'Hindu Deities 4K'), and submit
+    try:
+        search_box = page.locator('input#sb_form_q, textarea#sb_form_q, input[name="q"]').first
+        await search_box.wait_for(state="visible", timeout=10000)
+        await search_box.click(timeout=3000)
+        await search_box.fill("")
+        await search_box.type(query, delay=30)
+        await search_box.press("Enter")
+        try:
+            await page.wait_for_selector("a.iusc[m]", timeout=12000)
+        except Exception:
+            await page.wait_for_load_state("domcontentloaded", timeout=15000)
+        await asyncio.sleep(1.8)
+    except Exception as exc:
+        logger.warning("Bing Images search box entry failed for '%s': %s", query, exc)
+        return False, False
+
+    try:
+        current_url = page.url or ""
+        page_title = await page.title()
+        body_snippet = await page.evaluate("() => (document.body?.innerText || '').slice(0, 700)")
+    except Exception:
+        current_url, page_title, body_snippet = "", "", ""
+
+    if page_has_bot_challenge(page_title, body_snippet, current_url):
+        return False, True
+
+    return True, False
+
+
 async def _extract_candidates_google_images(
     page: Any,
     deity_id: str,
     url: str,
     max_items: int = 14,
+    *,
+    query: str = "",
+    allow_any_deity: bool = False,
 ) -> tuple[list[dict[str, str]], bool]:
     """
-    Searches https://www.google.com/search?tbm=isch&udm=2&q=... in Playwright live browser.
+    Searches Google Images in Playwright live browser (automatically typing `query` into the
+    Google Images search box when `query` is provided, or navigating to `url`).
     - Honestly detects any CAPTCHA / Google '/sorry/' traffic check via page_has_bot_challenge()
       and NEVER attempts to solve or bypass it — returns ([], True) immediately so the job
-      continues cleanly to Bing Images / Pixabay / Unsplash.
-    - Pre-filters visible result tiles by strict exact-deity match BEFORE clicking a thumbnail
-      to extract the full-resolution preview image URL, source page URL, and verified title.
+      continues cleanly to Bing Images.
+    - Strictly filters out AI-generated images, stock watermarks, and off-topic items.
     """
-    try:
-        await page.goto(url, wait_until="domcontentloaded", timeout=35000)
-        await asyncio.sleep(2.0)
-    except Exception as exc:
-        logger.warning("Google Images navigation failed for %s: %s", url, exc)
-        return [], False
+    if query:
+        submitted, blocked = await _submit_google_images_search_box(page, query)
+        if blocked:
+            return [], True
+        if not submitted:
+            try:
+                await page.goto(url, wait_until="domcontentloaded", timeout=35000)
+                await asyncio.sleep(2.0)
+            except Exception as exc:
+                logger.warning("Google Images fallback navigation failed for %s: %s", url, exc)
+                return [], False
+    else:
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=35000)
+            await asyncio.sleep(2.0)
+        except Exception as exc:
+            logger.warning("Google Images navigation failed for %s: %s", url, exc)
+            return [], False
 
     try:
         current_url = page.url or ""
@@ -930,10 +1155,11 @@ async def _extract_candidates_google_images(
     if page_has_bot_challenge(page_title, body_snippet, current_url):
         return [], True
 
-    # Smoothly scroll once to populate lazy tiles
+    # Smoothly scroll to populate lazy tiles
     try:
-        await page.evaluate("() => window.scrollBy(0, 800)")
-        await asyncio.sleep(0.8)
+        for _ in range(3 if allow_any_deity else 1):
+            await page.evaluate("() => window.scrollBy(0, 950)")
+            await asyncio.sleep(0.75)
         await page.evaluate("() => window.scrollTo(0, 0)")
         await asyncio.sleep(0.4)
     except Exception:
@@ -941,6 +1167,14 @@ async def _extract_candidates_google_images(
 
     results: list[dict[str, str]] = []
     seen_urls: set[str] = set()
+
+    def _match_deity(alt_str: str, purl_str: str, img_url: str) -> tuple[str, str] | None:
+        if allow_any_deity:
+            return infer_exact_deity_from_candidate(alt_str, purl_str, img_url)
+        ok, _ = validate_candidate_deity_match(deity_id, alt_str, purl_str, img_url)
+        if ok:
+            return ("", deity_id)
+        return None
 
     # Pass 1: Extract any direct /imgres?imgurl=... links + titles without needing clicks
     try:
@@ -969,8 +1203,8 @@ async def _extract_candidates_google_images(
             purl = item.get("page_url", url)
             if u in seen_urls or not is_free_unwatermarked_url(u, "google_images"):
                 continue
-            ok, _ = validate_candidate_deity_match(deity_id, alt, purl, u)
-            if not ok:
+            matched = _match_deity(alt, purl, u)
+            if not matched:
                 continue
             seen_urls.add(u)
             results.append(
@@ -982,6 +1216,8 @@ async def _extract_candidates_google_images(
                     "source_id": "google_images",
                     "license": FREE_SOURCE_CATALOG["google_images"]["license"],
                     "author": "Google Images Result",
+                    "inferred_folder": matched[0],
+                    "inferred_deity_id": matched[1],
                 }
             )
             if len(results) >= max_items:
@@ -989,7 +1225,7 @@ async def _extract_candidates_google_images(
     except Exception:
         pass
 
-    # Pass 2: Click up to 8 visible matching thumbnails to read full-res side-panel image URLs
+    # Pass 2: Click visible matching thumbnails to read full-res side-panel image URLs
     try:
         tile_meta: list[dict[str, Any]] = await page.evaluate(
             """() => {
@@ -1006,20 +1242,20 @@ async def _extract_candidates_google_images(
                     if (!alt) continue;
                     img.setAttribute('data-agy-idx', String(out.length));
                     out.push({ idx: out.length, alt: alt, href: href });
-                    if (out.length >= 40) break;
+                    if (out.length >= 60) break;
                 }
                 return out;
             }"""
         )
 
         clicked = 0
+        max_clicks = 18 if allow_any_deity else 9
         for tm in tile_meta:
-            if len(results) >= max_items or clicked >= 9:
+            if len(results) >= max_items or clicked >= max_clicks:
                 break
             alt = str(tm.get("alt") or "")
             href = str(tm.get("href") or "")
-            ok, _ = validate_candidate_deity_match(deity_id, alt, href, "")
-            if not ok:
+            if not _match_deity(alt, href, ""):
                 continue
             try:
                 loc = page.locator(f'img[data-agy-idx="{tm["idx"]}"]').first
@@ -1050,8 +1286,8 @@ async def _extract_candidates_google_images(
                     p_alt = str(panel_data.get("alt") or alt)
                     purl = str(panel_data.get("page_url") or href or url)
                     if u not in seen_urls and is_free_unwatermarked_url(u, "google_images"):
-                        ok2, _ = validate_candidate_deity_match(deity_id, p_alt, purl, u)
-                        if ok2:
+                        matched2 = _match_deity(p_alt, purl, u)
+                        if matched2:
                             seen_urls.add(u)
                             results.append(
                                 {
@@ -1062,6 +1298,8 @@ async def _extract_candidates_google_images(
                                     "source_id": "google_images",
                                     "license": FREE_SOURCE_CATALOG["google_images"]["license"],
                                     "author": "Google Images Result",
+                                    "inferred_folder": matched2[0],
+                                    "inferred_deity_id": matched2[1],
                                 }
                             )
             except Exception:
@@ -1077,18 +1315,35 @@ async def _extract_candidates_bing_images(
     deity_id: str,
     url: str,
     max_items: int = 24,
+    *,
+    query: str = "",
+    allow_any_deity: bool = False,
 ) -> tuple[list[dict[str, str]], bool]:
     """
-    Searches Bing Images (HD Photo filter) in Playwright live browser.
+    Searches Bing Images in Playwright live browser by automatically entering `query`
+    (e.g. 'Hindu Deities 4K') into the Bing Images search box (or navigating to `url`).
     Reads clean embedded JSON from a.iusc[m] (murl=full-res image URL, t=title, purl=source page).
+    Strictly rejects AI-generated images, watermarks, and off-topic content.
     Honestly checks page_has_bot_challenge() without ever bypassing any bot gate.
     """
-    try:
-        await page.goto(url, wait_until="domcontentloaded", timeout=35000)
-        await asyncio.sleep(2.0)
-    except Exception as exc:
-        logger.warning("Bing Images navigation failed for %s: %s", url, exc)
-        return [], False
+    if query:
+        submitted, blocked = await _submit_bing_images_search_box(page, query)
+        if blocked:
+            return [], True
+        if not submitted:
+            try:
+                await page.goto(url, wait_until="domcontentloaded", timeout=35000)
+                await asyncio.sleep(2.0)
+            except Exception as exc:
+                logger.warning("Bing Images fallback navigation failed for %s: %s", url, exc)
+                return [], False
+    else:
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=35000)
+            await asyncio.sleep(2.0)
+        except Exception as exc:
+            logger.warning("Bing Images navigation failed for %s: %s", url, exc)
+            return [], False
 
     try:
         current_url = page.url or ""
@@ -1101,8 +1356,9 @@ async def _extract_candidates_bing_images(
         return [], True
 
     try:
-        for _ in range(2):
-            await page.evaluate("() => window.scrollBy(0, 950)")
+        scroll_passes = 5 if allow_any_deity else 2
+        for _ in range(scroll_passes):
+            await page.evaluate("() => window.scrollBy(0, 1200)")
             await asyncio.sleep(0.75)
     except Exception:
         pass
@@ -1134,9 +1390,16 @@ async def _extract_candidates_bing_images(
         purl = item.get("page_url", url)
         if not is_free_unwatermarked_url(u, "bing_images"):
             continue
-        ok, _ = validate_candidate_deity_match(deity_id, alt, purl, u)
-        if not ok:
-            continue
+        if allow_any_deity:
+            matched = infer_exact_deity_from_candidate(alt, purl, u)
+            if not matched:
+                continue
+            inf_folder, inf_did = matched
+        else:
+            ok, _ = validate_candidate_deity_match(deity_id, alt, purl, u)
+            if not ok:
+                continue
+            inf_folder, inf_did = "", deity_id
         filtered.append(
             {
                 "url": u,
@@ -1146,6 +1409,8 @@ async def _extract_candidates_bing_images(
                 "source_id": "bing_images",
                 "license": FREE_SOURCE_CATALOG["bing_images"]["license"],
                 "author": "Bing Images Result",
+                "inferred_folder": inf_folder,
+                "inferred_deity_id": inf_did,
             }
         )
         if len(filtered) >= max_items:
@@ -1306,6 +1571,8 @@ async def run_free_sources_download_job(
     only_missing: bool = True,
     deity_ids: list[str] | None = None,
     save_dir: Path | None = None,
+    google_query: str = DEFAULT_GOOGLE_QUERY,
+    bing_query: str = DEFAULT_BING_QUERY,
 ) -> dict[str, Any]:
     if _download_lock.locked():
         return _active_job.to_dict()
@@ -1328,6 +1595,8 @@ async def run_free_sources_download_job(
                             only_missing=only_missing,
                             deity_ids=deity_ids,
                             save_dir=save_dir,
+                            google_query=google_query,
+                            bing_query=bing_query,
                         )
                     )
                 finally:
@@ -1348,6 +1617,8 @@ async def run_free_sources_download_job(
             only_missing=only_missing,
             deity_ids=deity_ids,
             save_dir=save_dir,
+            google_query=google_query,
+            bing_query=bing_query,
         )
 
 
@@ -1361,6 +1632,8 @@ async def _run_free_sources_download_job_inner(
     only_missing: bool = True,
     deity_ids: list[str] | None = None,
     save_dir: Path | None = None,
+    google_query: str = DEFAULT_GOOGLE_QUERY,
+    bing_query: str = DEFAULT_BING_QUERY,
 ) -> dict[str, Any]:
     global _active_job
 
@@ -1399,7 +1672,8 @@ async def _run_free_sources_download_job_inner(
         started_at=datetime.now(timezone.utc).isoformat(),
     )
     _active_job.log(
-        f"Starting deep-paginated Playwright download across {', '.join(selected_sources)} for {len(specs)} deities ({images_per_deity}/deity, {target_format})..."
+        f"Starting authentic non-AI Playwright search across {', '.join(selected_sources)} "
+        f"(Google: '{google_query}', Bing: '{bing_query}') for {len(specs)} deities ({images_per_deity}/deity, {target_format})..."
     )
 
     known_shas, known_dhashes, seen_urls = await asyncio.to_thread(_collect_existing_fingerprints)
@@ -1479,6 +1753,243 @@ async def _run_free_sources_download_job_inner(
             page.set_default_timeout(20000)
 
         async with httpx.AsyncClient(follow_redirects=True, timeout=35.0) as http_client:
+            browser_ua = (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 Edg/128.0.0.0"
+            )
+            saved_counts_run: dict[str, int] = {}
+            folder_by_deity = {d_id: f_name for f_name, d_id, _, _ in DEITY_FREE_SPECS}
+            target_deity_set = {s[1] for s in specs}
+
+            async def _fetch_and_store_candidate(
+                cand: dict[str, Any],
+                *,
+                target_deity_id: str,
+                target_folder: str,
+                source_id: str,
+            ) -> bool:
+                cand_url = str(cand.get("url") or "")
+                cand_page_url = str(cand.get("page_url") or "")
+                if not is_free_unwatermarked_url(cand_url, "bing_images") or any(
+                    bad in cand_page_url.lower()
+                    for bad in ("wikimedia.org", "wikipedia.org", "upload.wikimedia", "commons.wikimedia", "wikidata.org")
+                ):
+                    _active_job.skipped_offtopic += 1
+                    return False
+                if cand_url and cand_url in seen_urls:
+                    _active_job.skipped_duplicate += 1
+                    return False
+
+                alt_text = str(cand.get("alt") or cand.get("title") or "")
+                is_valid_match, _reject_reason = validate_candidate_deity_match(
+                    target_deity_id,
+                    alt_text,
+                    cand_page_url,
+                    cand_url,
+                )
+                if not is_valid_match:
+                    _active_job.skipped_offtopic += 1
+                    return False
+
+                raw_bytes: bytes | None = None
+                for attempt_url in (cand["url"], cand.get("fallback_url", "")):
+                    if not attempt_url:
+                        continue
+                    try:
+                        if ctx is not None and source_id in ("pixabay_images", "pixabay_photos", "unsplash"):
+                            api_resp = await ctx.request.get(
+                                attempt_url,
+                                headers={"Referer": cand_page_url or FREE_SOURCE_CATALOG[source_id]["hub_url"]},
+                                timeout=25000,
+                            )
+                            if api_resp.ok:
+                                raw_bytes = await api_resp.body()
+                                break
+                        else:
+                            r = await http_client.get(
+                                attempt_url,
+                                headers={
+                                    "User-Agent": browser_ua,
+                                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                                    "Referer": cand_page_url or "",
+                                },
+                                timeout=20.0,
+                            )
+                            if r.status_code == 200 and r.content and len(r.content) >= 5000:
+                                ct = (r.headers.get("content-type") or "").lower()
+                                if not ct or "image/" in ct or "octet-stream" in ct:
+                                    raw_bytes = r.content
+                                    break
+                    except Exception:
+                        continue
+
+                if not raw_bytes or len(raw_bytes) < 5000:
+                    _active_job.errors += 1
+                    return False
+
+                res = _process_and_save_image(
+                    raw_bytes=raw_bytes,
+                    folder_name=target_folder,
+                    deity_id=target_deity_id,
+                    source_id=source_id,
+                    title=alt_text or f"{target_folder} devotional photo",
+                    author=str(cand.get("author") or source_id),
+                    license_name=str(cand.get("license") or "Web Search Reference (Authentic Non-AI)"),
+                    page_url=cand_page_url,
+                    target_w=target_w,
+                    target_h=target_h,
+                    target_format=target_format,
+                    root_dir=root_dir,
+                    known_shas=known_shas,
+                    known_dhashes=known_dhashes,
+                    credit_rows=credit_rows,
+                )
+                if isinstance(res, str):
+                    if res == "duplicate":
+                        _active_job.skipped_duplicate += 1
+                        if cand_url:
+                            seen_urls.add(cand_url)
+                            await asyncio.to_thread(
+                                _record_downloaded_asset,
+                                source_id=source_id,
+                                image_url=cand_url,
+                                page_url=cand_page_url,
+                                deity_id=target_deity_id,
+                                rel_path="",
+                                raw_sha256=compute_sha256(raw_bytes),
+                                refined_sha256="",
+                                dhash="",
+                                status="skipped_duplicate",
+                            )
+                    elif res == "watermarked_or_text":
+                        _active_job.skipped_offtopic += 1
+                        if cand_url:
+                            seen_urls.add(cand_url)
+                            await asyncio.to_thread(
+                                _record_downloaded_asset,
+                                source_id=source_id,
+                                image_url=cand_url,
+                                page_url=cand_page_url,
+                                deity_id=target_deity_id,
+                                rel_path="",
+                                raw_sha256=compute_sha256(raw_bytes),
+                                refined_sha256="",
+                                dhash="",
+                                status="skipped_watermark_text",
+                            )
+                    elif res in ("blurry", "small"):
+                        _active_job.skipped_blurry += 1
+                    elif res == "bw":
+                        _active_job.skipped_offtopic += 1
+                    else:
+                        _active_job.errors += 1
+                    return False
+
+                if cand_url:
+                    seen_urls.add(cand_url)
+                await asyncio.to_thread(
+                    _record_downloaded_asset,
+                    source_id=source_id,
+                    image_url=cand_url,
+                    page_url=cand_page_url,
+                    deity_id=target_deity_id,
+                    rel_path=res["rel_path"],
+                    raw_sha256=res.get("raw_sha256", ""),
+                    refined_sha256=res.get("refined_sha256", ""),
+                    dhash=res.get("dhash", ""),
+                    status="saved",
+                )
+                saved_counts_run[target_deity_id] = saved_counts_run.get(target_deity_id, 0) + 1
+                _active_job.saved += 1
+                _active_job.saved_items.append(res)
+                if len(_active_job.saved_items) > 40:
+                    _active_job.saved_items = _active_job.saved_items[-40:]
+                _active_job.log(
+                    f"Saved {res['filename']} ({res['source_label']}, sharpness {res['sharpness']})"
+                )
+                return True
+
+            # PHASE 1: Playwright Hub Keyword Search Box Automation
+            # - Google Images: opens google.com/imghp, types "Hindu Deities" into the search box
+            # - Bing Images  : opens bing.com/images, types "Hindu Deities 4K" into the search box
+            if not _active_job.cancel_requested and len(specs) >= 2:
+                hub_runs: list[tuple[str, str]] = []
+                if "google_images" in selected_sources and (google_query or "").strip():
+                    hub_runs.append(("google_images", google_query.strip()))
+                if "bing_images" in selected_sources and (bing_query or "").strip():
+                    hub_runs.append(("bing_images", bing_query.strip()))
+
+                for hub_src, hub_kw in hub_runs:
+                    if _active_job.cancel_requested or hub_src in blocked_set:
+                        continue
+                    _active_job.current_deity = hub_kw
+                    _active_job.current_source = FREE_SOURCE_CATALOG[hub_src]["label"]
+                    hub_cands: list[dict[str, Any]] = []
+
+                    if page is not None:
+                        _active_job.log(
+                            f"[{FREE_SOURCE_CATALOG[hub_src]['label']}] Playwright search box -> entering '{hub_kw}'..."
+                        )
+                        hub_url = build_source_search_url(hub_src, hub_kw, "hindu-deities", page_num=1)
+                        if hub_src == "google_images":
+                            hub_cands, was_blocked = await _extract_candidates_google_images(
+                                page,
+                                "",
+                                hub_url,
+                                max_items=24,
+                                query=hub_kw,
+                                allow_any_deity=True,
+                            )
+                        else:
+                            hub_cands, was_blocked = await _extract_candidates_bing_images(
+                                page,
+                                "",
+                                hub_url,
+                                max_items=60,
+                                query=hub_kw,
+                                allow_any_deity=True,
+                            )
+                        if was_blocked:
+                            blocked_set.add(hub_src)
+                            _active_job.blocked_sources = sorted(blocked_set)
+                            _active_job.log(
+                                f"Bot/human verification gate detected on {FREE_SOURCE_CATALOG[hub_src]['label']} — skipping honestly without bypassing."
+                            )
+                            continue
+                    elif hub_src == "bing_images":
+                        _active_job.log(
+                            f"[{FREE_SOURCE_CATALOG[hub_src]['label']}] HTTP Hub Query '{hub_kw}'"
+                        )
+                        raw_http = await _extract_candidates_bing_http(http_client, hub_kw, max_items=40, page_num=1)
+                        for item in raw_http:
+                            matched = infer_exact_deity_from_candidate(
+                                item.get("alt", ""), item.get("page_url", ""), item.get("url", "")
+                            )
+                            if matched:
+                                item["inferred_folder"], item["inferred_deity_id"] = matched
+                                hub_cands.append(item)
+
+                    for cand in hub_cands:
+                        if _active_job.cancel_requested:
+                            break
+                        inf_did = str(cand.get("inferred_deity_id") or "")
+                        inf_folder = str(cand.get("inferred_folder") or folder_by_deity.get(inf_did, ""))
+                        if not inf_did or not inf_folder:
+                            continue
+                        if target_deity_set and inf_did not in target_deity_set:
+                            continue
+                        if saved_counts_run.get(inf_did, 0) >= images_per_deity:
+                            continue
+                        ok_saved = await _fetch_and_store_candidate(
+                            cand,
+                            target_deity_id=inf_did,
+                            target_folder=inf_folder,
+                            source_id=hub_src,
+                        )
+                        if ok_saved:
+                            await asyncio.sleep(0.35)
+
+            # PHASE 2: Per-Deity Search via Playwright Search Box for deities still needing fresh images
             for folder_name, deity_id, px_query, un_slug in specs:
                 if _active_job.cancel_requested:
                     _active_job.status = "cancelled"
@@ -1488,7 +1999,7 @@ async def _run_free_sources_download_job_inner(
                     return _active_job.to_dict()
 
                 _active_job.current_deity = folder_name.replace("_", " ")
-                saved_for_deity = 0
+                saved_for_deity = saved_counts_run.get(deity_id, 0)
 
                 for source_id in selected_sources:
                     if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
@@ -1509,15 +2020,15 @@ async def _run_free_sources_download_job_inner(
                         search_url = build_source_search_url(source_id, active_query, un_slug, page_num=page_num)
                         if page is not None:
                             _active_job.log(
-                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] Query '{active_query}' (p.{page_num}) -> {search_url}"
+                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] Playwright search box -> '{active_query}' (p.{page_num})"
                             )
                             if source_id == "google_images":
                                 candidates, was_blocked = await _extract_candidates_google_images(
-                                    page, deity_id, search_url, max_items=14
+                                    page, deity_id, search_url, max_items=14, query=active_query
                                 )
                             else:
                                 candidates, was_blocked = await _extract_candidates_bing_images(
-                                    page, deity_id, search_url, max_items=24
+                                    page, deity_id, search_url, max_items=24, query=active_query
                                 )
                             if was_blocked:
                                 blocked_set.add(source_id)
@@ -1570,12 +2081,10 @@ async def _run_free_sources_download_job_inner(
                                 else:
                                     continue
 
-                        # Unsplash public JSON fallback with pagination
                         if source_id == "unsplash" and not candidates:
                             candidates = await _extract_candidates_unsplash_http(
                                 http_client, active_query, max_items=20, page_num=page_num
                             )
-                        # Low-memory cloud HTTP fallback for Pixabay/Unsplash when Playwright is off
                         if page is None and not candidates:
                             hint = "pixabay" if source_id.startswith("pixabay") else "unsplash"
                             candidates = await _extract_candidates_bing_http(
@@ -1585,188 +2094,26 @@ async def _run_free_sources_download_job_inner(
                                 page_num=page_num,
                             )
 
-                        # Advance cursor for next run (page 1 -> 2 -> 3 -> 4, then rotate query & reset page=1)
                         if page_num < 4 and candidates:
                             cursors[cur_key] = {"page": page_num + 1, "q_idx": q_idx}
                         else:
                             cursors[cur_key] = {"page": 1, "q_idx": (q_idx + 1) % len(q_list)}
 
-                        # Also scan the primary Hindu God hub URL if specific deity returned empty — WITH STRICT exact-deity filter!
-                        if not candidates and page is not None and source_id not in blocked_set:
-                            hub_url = FREE_SOURCE_CATALOG[source_id]["hub_url"]
-                            hub_cands, hub_blocked = await _extract_candidates_playwright(
-                                page, source_id, hub_url, max_items=24
-                            )
-                            if hub_blocked:
-                                blocked_set.add(source_id)
-                                _active_job.blocked_sources = sorted(blocked_set)
-                            else:
-                                candidates = [
-                                    c for c in hub_cands
-                                    if validate_candidate_deity_match(
-                                        deity_id,
-                                        str(c.get("alt") or ""),
-                                        str(c.get("page_url") or ""),
-                                        str(c.get("url") or ""),
-                                    )[0]
-                                ]
-
-                    # Note: Wikimedia/Wikipedia sources are strictly excluded per configuration.
-
                     for cand in candidates:
                         if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
                             break
-
-                        # Skip immediately if this exact image URL was already downloaded/seen in SQLite
-                        cand_url = str(cand.get("url") or "")
-                        cand_page_url = str(cand.get("page_url") or "")
-                        if not is_free_unwatermarked_url(cand_url, "bing_images") or any(
-                            bad in cand_page_url.lower()
-                            for bad in ("wikimedia.org", "wikipedia.org", "upload.wikimedia", "commons.wikimedia", "wikidata.org")
-                        ):
-                            _active_job.skipped_offtopic += 1
-                            continue
-                        if cand_url and cand_url in seen_urls:
-                            _active_job.skipped_duplicate += 1
-                            continue
-
-                        alt_text = str(cand.get("alt") or cand.get("title") or "")
-                        # STRICT exact-deity validation + cross-deity conflict exclusion (NEVER accepts generic 'hindu god'!)
-                        is_valid_match, _reject_reason = validate_candidate_deity_match(
-                            deity_id,
-                            alt_text,
-                            str(cand.get("page_url") or ""),
-                            cand_url,
-                        )
-                        if not is_valid_match:
-                            _active_job.skipped_offtopic += 1
-                            continue
-
-                        raw_bytes: bytes | None = None
-                        browser_ua = (
-                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                            "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 Edg/128.0.0.0"
-                        )
-                        for attempt_url in (cand["url"], cand.get("fallback_url", "")):
-                            if not attempt_url:
-                                continue
-                            try:
-                                if ctx is not None and source_id in ("pixabay_images", "pixabay_photos", "unsplash"):
-                                    api_resp = await ctx.request.get(
-                                        attempt_url,
-                                        headers={"Referer": cand.get("page_url") or FREE_SOURCE_CATALOG[source_id]["hub_url"]},
-                                        timeout=25000,
-                                    )
-                                    if api_resp.ok:
-                                        raw_bytes = await api_resp.body()
-                                        break
-                                else:
-                                    r = await http_client.get(
-                                        attempt_url,
-                                        headers={
-                                            "User-Agent": browser_ua if source_id in ("google_images", "bing_images") else "DevotionalPostStudio/1.0 (https://github.com/GaneshKumarGit12/DevotionalFacebookPost; devotional archival tool)",
-                                            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-                                            "Referer": cand.get("page_url") or "",
-                                        },
-                                        timeout=20.0,
-                                    )
-                                    if r.status_code == 200 and r.content and len(r.content) >= 5000:
-                                        ct = (r.headers.get("content-type") or "").lower()
-                                        if not ct or "image/" in ct or "octet-stream" in ct:
-                                            raw_bytes = r.content
-                                            break
-                            except Exception:
-                                continue
-
-                        if not raw_bytes or len(raw_bytes) < 5000:
-                            _active_job.errors += 1
-                            continue
-
-                        res = _process_and_save_image(
-                            raw_bytes=raw_bytes,
-                            folder_name=folder_name,
-                            deity_id=deity_id,
+                        ok_saved = await _fetch_and_store_candidate(
+                            cand,
+                            target_deity_id=deity_id,
+                            target_folder=folder_name,
                             source_id=source_id,
-                            title=alt_text or f"{folder_name} devotional photo",
-                            author=str(cand.get("author") or source_id),
-                            license_name=str(cand.get("license") or "Free License"),
-                            page_url=str(cand.get("page_url") or ""),
-                            target_w=target_w,
-                            target_h=target_h,
-                            target_format=target_format,
-                            root_dir=root_dir,
-                            known_shas=known_shas,
-                            known_dhashes=known_dhashes,
-                            credit_rows=credit_rows,
                         )
-                        if isinstance(res, str):
-                            if res == "duplicate":
-                                _active_job.skipped_duplicate += 1
-                                if cand_url:
-                                    seen_urls.add(cand_url)
-                                    await asyncio.to_thread(
-                                        _record_downloaded_asset,
-                                        source_id=source_id,
-                                        image_url=cand_url,
-                                        page_url=str(cand.get("page_url") or ""),
-                                        deity_id=deity_id,
-                                        rel_path="",
-                                        raw_sha256=compute_sha256(raw_bytes),
-                                        refined_sha256="",
-                                        dhash="",
-                                        status="skipped_duplicate",
-                                    )
-                            elif res == "watermarked_or_text":
-                                _active_job.skipped_offtopic += 1
-                                if cand_url:
-                                    seen_urls.add(cand_url)
-                                    await asyncio.to_thread(
-                                        _record_downloaded_asset,
-                                        source_id=source_id,
-                                        image_url=cand_url,
-                                        page_url=str(cand.get("page_url") or ""),
-                                        deity_id=deity_id,
-                                        rel_path="",
-                                        raw_sha256=compute_sha256(raw_bytes),
-                                        refined_sha256="",
-                                        dhash="",
-                                        status="skipped_watermark_text",
-                                    )
-                            elif res in ("blurry", "small"):
-                                _active_job.skipped_blurry += 1
-                            elif res == "bw":
-                                _active_job.skipped_offtopic += 1
-                            else:
-                                _active_job.errors += 1
-                            continue
-
-                        if cand_url:
-                            seen_urls.add(cand_url)
-                        await asyncio.to_thread(
-                            _record_downloaded_asset,
-                            source_id=source_id,
-                            image_url=cand_url,
-                            page_url=str(cand.get("page_url") or ""),
-                            deity_id=deity_id,
-                            rel_path=res["rel_path"],
-                            raw_sha256=res.get("raw_sha256", ""),
-                            refined_sha256=res.get("refined_sha256", ""),
-                            dhash=res.get("dhash", ""),
-                            status="saved",
-                        )
-
-                        saved_for_deity += 1
-                        _active_job.saved += 1
-                        _active_job.saved_items.append(res)
-                        if len(_active_job.saved_items) > 40:
-                            _active_job.saved_items = _active_job.saved_items[-40:]
-                        _active_job.log(
-                            f"Saved {res['filename']} ({res['source_label']}, sharpness {res['sharpness']})"
-                        )
-                        await asyncio.sleep(0.5)
+                        if ok_saved:
+                            saved_for_deity = saved_counts_run.get(deity_id, 0)
+                            await asyncio.sleep(0.4)
 
                 _active_job.processed_deities += 1
-                await asyncio.sleep(0.4)
+                await asyncio.sleep(0.35)
 
         await asyncio.to_thread(_save_prefetch_cursors, cursors)
         merge_credits_csv(root_dir / "credits.csv", credit_rows)
@@ -1819,6 +2166,8 @@ def start_background_download(
     images_per_deity: int = 2,
     only_missing: bool = True,
     deity_ids: list[str] | None = None,
+    google_query: str = DEFAULT_GOOGLE_QUERY,
+    bing_query: str = DEFAULT_BING_QUERY,
 ) -> dict[str, Any]:
     global _active_task
     if _active_job.status == "running" and _active_task and not _active_task.done():
@@ -1835,6 +2184,8 @@ def start_background_download(
             images_per_deity=images_per_deity,
             only_missing=only_missing,
             deity_ids=deity_ids,
+            google_query=google_query,
+            bing_query=bing_query,
         )
     )
     return _active_job.to_dict()
@@ -1862,10 +2213,12 @@ def start_smart_prefetch_latest(
     target_format: str = "1080x1350",
     images_per_deity: int = 2,
     show_browser: bool = False,
+    google_query: str = DEFAULT_GOOGLE_QUERY,
+    bing_query: str = DEFAULT_BING_QUERY,
 ) -> dict[str, Any]:
     """
-    Isolated background pre-fetch across the 3 assigned free URLs (Pixabay Photos,
-    Unsplash, Pixabay Images) targeting deities that have run out of unused unique images.
+    Isolated background Playwright image search pre-fetch across Google Images ('Hindu Deities')
+    and Bing Images ('Hindu Deities 4K') targeting deities needing fresh authentic non-AI images.
     Never blocks or disturbs the active Facebook posting scheduler!
     """
     if _download_lock.locked() or (_active_job.status == "running" and _active_task and not _active_task.done()):
@@ -1875,11 +2228,10 @@ def start_smart_prefetch_latest(
     per_d = 1 if settings.low_memory_mode else images_per_deity
     needing = find_deities_needing_fresh_images(max_deities=max_d)
     if not needing:
-        # Rotate across all major deities to build buffer even ahead of exhaustion
         needing = [s[1] for s in DEITY_FREE_SPECS[:max_d]]
 
     prefetch_sources = (
-        ["bing_images", "pixabay_photos", "unsplash", "pixabay_images"]
+        ["bing_images"]
         if settings.low_memory_mode
         else list(DEFAULT_SOURCES)
     )
@@ -1891,4 +2243,6 @@ def start_smart_prefetch_latest(
         images_per_deity=per_d,
         only_missing=False,
         deity_ids=needing,
+        google_query=google_query,
+        bing_query=bing_query,
     )

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ClipboardPaste, ImagePlus, Sparkles, X, Zap } from "lucide-react";
+import { ClipboardPaste, ImagePlus, X, Zap } from "lucide-react";
 
 export interface ReferenceImageState {
   file: File | null;
   previewUrl: string;
-  mode: "refine" | "ai_guided";
+  mode: "refine";
   saveToLibrary: boolean;
 }
 
@@ -155,31 +155,9 @@ export function ReferenceImageFrame({
             className="w-16 h-16 rounded-lg object-cover border border-[#CBE2F8] shadow-xs shrink-0"
           />
           <div className="flex-1 min-w-0 space-y-1.5">
-            <div className="inline-flex rounded-lg border border-[#D4E6F7] bg-white p-0.5">
-              <button
-                type="button"
-                onClick={() => onChange({ ...value, mode: "refine" })}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                  value.mode === "refine"
-                    ? "bg-[#0B6BCB] text-white"
-                    : "text-[#4D6480] hover:text-[#0B6BCB]"
-                }`}
-              >
-                <Zap className="w-3 h-3" />
-                Fast Refine
-              </button>
-              <button
-                type="button"
-                onClick={() => onChange({ ...value, mode: "ai_guided" })}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                  value.mode === "ai_guided"
-                    ? "bg-[#0B6BCB] text-white"
-                    : "text-[#4D6480] hover:text-[#0B6BCB]"
-                }`}
-              >
-                <Sparkles className="w-3 h-3" />
-                AI Guided
-              </button>
+            <div className="inline-flex items-center gap-1 rounded-lg border border-[#D4E6F7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B6BCB]">
+              <Zap className="w-3 h-3" />
+              Authentic Fast Refine (Zero AI)
             </div>
 
             <label className="flex items-center gap-1.5 text-[11px] text-[#3B526E] cursor-pointer">

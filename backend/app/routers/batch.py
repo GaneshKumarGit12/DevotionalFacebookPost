@@ -32,7 +32,7 @@ class BatchGenerateRequest(BaseModel):
     count: int = Field(default=10, ge=1, le=15)
     language: str = "Telugu"
     size: str = "1080x1350"
-    source_mode: str = "best_quality"  # best_quality | refined_reference | ai_traditional
+    source_mode: str = "best_quality"  # best_quality | refined_reference (strictly non-AI real search images)
     add_frame: bool = False
     add_mantra_overlay: bool = False
     include_ai_disclosure: bool = False
@@ -41,7 +41,7 @@ class BatchGenerateRequest(BaseModel):
 
 class ReferenceDownloadRequest(BaseModel):
     sources: list[str] = Field(
-        default_factory=lambda: ["bing_images", "google_images", "pixabay_photos", "unsplash", "pixabay_images"]
+        default_factory=lambda: ["google_images", "bing_images"]
     )
     use_live_browser: bool = True
     show_browser: bool = True
@@ -49,6 +49,8 @@ class ReferenceDownloadRequest(BaseModel):
     images_per_deity: int = Field(default=2, ge=1, le=8)
     only_missing: bool = True
     deity_ids: list[str] | None = None
+    google_query: str = "Hindu Deities"
+    bing_query: str = "Hindu Deities 4K"
 
 
 class ReferenceRefineRequest(BaseModel):
@@ -96,6 +98,8 @@ class PrefetchLatestRequest(BaseModel):
     target_format: str = "1080x1350"
     images_per_deity: int = Field(default=2, ge=1, le=5)
     show_browser: bool = False
+    google_query: str = "Hindu Deities"
+    bing_query: str = "Hindu Deities 4K"
 
 
 class ApproveBatchRequest(BaseModel):
@@ -616,18 +620,22 @@ async def trigger_reference_download(req: ReferenceDownloadRequest):
         images_per_deity=req.images_per_deity,
         only_missing=req.only_missing,
         deity_ids=req.deity_ids,
+        google_query=req.google_query,
+        bing_query=req.bing_query,
     )
 
 
 @router.post("/references/prefetch-latest")
 async def trigger_smart_prefetch(req: PrefetchLatestRequest):
-    """Non-blocking background pre-fetch across the 3 assigned URLs (Pixabay Photos, Unsplash, Pixabay Images)."""
+    """Non-blocking background Playwright search across Google Images ('Hindu Deities') and Bing Images ('Hindu Deities 4K')."""
     from app.services.free_sources_downloader import start_smart_prefetch_latest
 
     return start_smart_prefetch_latest(
         target_format=req.target_format,
         images_per_deity=req.images_per_deity,
         show_browser=req.show_browser,
+        google_query=req.google_query,
+        bing_query=req.bing_query,
     )
 
 
