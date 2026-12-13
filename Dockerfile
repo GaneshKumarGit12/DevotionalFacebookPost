@@ -34,9 +34,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python backend dependencies
+# Install Python backend dependencies + lightweight Playwright Chromium Headless Shell
+# (enables real Playwright Google Images & Bing Images search on Render 512 MB with minimal RAM)
 COPY backend/requirements.txt ./backend/requirements.txt
-RUN pip install --upgrade pip && pip install -r backend/requirements.txt
+RUN pip install --upgrade pip \
+    && pip install -r backend/requirements.txt \
+    && playwright install --with-deps chromium-headless-shell \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy backend source & curated sample library (NO secrets, NO local DB)
 COPY backend/app ./backend/app

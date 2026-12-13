@@ -509,6 +509,19 @@ const liveApi = {
       { method: "DELETE" }
     ),
 
+  approveReferenceToQueue: (body: {
+    rel_path: string;
+    source?: string;
+    deity_id: string;
+    page_id: number;
+    language?: string;
+    size?: string;
+  }) =>
+    apiFetch<ScheduledPost>("/api/batch/references/approve-item", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
   startReferenceDownload: (body: {
     sources: string[];
     use_live_browser: boolean;

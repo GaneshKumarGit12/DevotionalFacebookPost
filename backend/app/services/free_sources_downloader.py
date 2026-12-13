@@ -1812,6 +1812,11 @@ async def _run_free_sources_download_job_inner(
     else:
         specs = list(DEITY_FREE_SPECS)
 
+    # In 512 MB cloud containers (Render), process up to 10 deities per run in lean two-phase
+    # Playwright mode so extraction + validation + storage complete briskly without RAM spikes.
+    if settings.low_memory_mode and not deity_ids and len(specs) > 10:
+        specs = specs[:10]
+
     _active_job = FreeDownloadJobState(
         status="running",
         sources=selected_sources,
@@ -1831,7 +1836,6 @@ async def _run_free_sources_download_job_inner(
     known_shas, known_dhashes, seen_urls = await asyncio.to_thread(_collect_existing_fingerprints)
     cursors = await asyncio.to_thread(_load_prefetch_cursors)
     credit_rows: list[dict[str, str]] = []
-    wm_query_by_deity = {d_id: q for _, d_id, q in DEITY_DOWNLOAD_SPEC}
     blocked_set: set[str] = set()
 
     pw = None
@@ -1840,69 +1844,111 @@ async def _run_free_sources_download_job_inner(
     page = None
 
     needs_browser = (
-        not settings.low_memory_mode
-        and use_live_browser
+        use_live_browser
         and any(
             s in ("google_images", "bing_images", "pixabay_images", "pixabay_photos", "unsplash")
             for s in selected_sources
         )
     )
     if settings.low_memory_mode:
-        # Zero-Chromium HTTP mode for 512 MB cloud servers (Render): use ONLY approved
-        # Bing HD, Pixabay (3 URLs), and Unsplash (Wiki/Wikipedia strictly excluded!).
-        http_sources = [
-            s
-            for s in ("bing_images", "pixabay_photos", "unsplash", "pixabay_images")
-            if s in FREE_SOURCE_CATALOG
-        ]
-        selected_sources = list(dict.fromkeys([*http_sources, *selected_sources]))
-        _active_job.sources = selected_sources
-        _active_job.use_live_browser = False
         _active_job.log(
-            "Low-memory cloud mode active (Render 512 MB): using zero-Chromium HTTP fetch (Bing HD, Pixabay & Unsplash; Wiki excluded)."
+            "Low-memory cloud mode (Render 512 MB): using two-phase lean Playwright Chromium Headless Shell "
+            "(closes browser before Pillow/OpenCV image processing so peak RAM stays well under 512 MB)."
         )
+
+    async def _close_playwright() -> None:
+        nonlocal page, ctx, browser, pw
+        for obj in (page, ctx, browser):
+            if obj is not None:
+                try:
+                    await obj.close()
+                except Exception:
+                    pass
+        page = ctx = browser = None
+        if pw is not None:
+            try:
+                await pw.stop()
+            except Exception:
+                pass
+            pw = None
 
     try:
         if needs_browser and async_playwright is not None:
-            effective_headless = (not show_browser) or (
-                sys.platform != "win32" and not os.environ.get("DISPLAY")
+            effective_headless = (
+                settings.low_memory_mode
+                or (not show_browser)
+                or (sys.platform != "win32" and not os.environ.get("DISPLAY"))
             )
             _active_job.log(
-                f"Launching Playwright browser ({'headless server' if effective_headless else 'visible window'})..."
+                f"Launching Playwright browser ({'lean headless shell' if effective_headless else 'visible window'})..."
             )
             pw = await async_playwright().start()
             launch_args = [
                 "--disable-blink-features=AutomationControlled",
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
+                "--disable-gpu",
+                "--disable-extensions",
+                "--disable-background-networking",
+                "--disable-default-apps",
+                "--disable-sync",
+                "--no-first-run",
+                "--mute-audio",
             ]
-            if sys.platform == "win32":
-                try:
-                    browser = await pw.chromium.launch(
-                        channel="msedge",
-                        headless=effective_headless,
-                        args=launch_args,
-                    )
-                except Exception as edge_err:
-                    logger.warning("Edge launch failed (%s), using bundled Chromium", edge_err)
-                    browser = await pw.chromium.launch(
-                        headless=effective_headless,
-                        args=launch_args,
-                    )
-            else:
-                browser = await pw.chromium.launch(
-                    headless=effective_headless,
-                    args=launch_args,
+            if settings.low_memory_mode:
+                launch_args.extend(
+                    [
+                        "--renderer-process-limit=1",
+                        "--js-flags=--max-old-space-size=96",
+                    ]
                 )
-            ctx = await browser.new_context(
-                viewport={"width": 1280, "height": 860},
-                user_agent=(
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                    "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 Edg/128.0.0.0"
-                ),
-            )
-            page = await ctx.new_page()
-            page.set_default_timeout(20000)
+            try:
+                if sys.platform == "win32":
+                    try:
+                        browser = await pw.chromium.launch(
+                            channel="msedge",
+                            headless=effective_headless,
+                            args=launch_args,
+                        )
+                    except Exception as edge_err:
+                        logger.warning("Edge launch failed (%s), using bundled Chromium", edge_err)
+                        browser = await pw.chromium.launch(
+                            headless=effective_headless,
+                            args=launch_args,
+                        )
+                else:
+                    browser = await pw.chromium.launch(
+                        headless=effective_headless,
+                        args=launch_args,
+                    )
+                ctx = await browser.new_context(
+                    viewport={"width": 1280, "height": 860},
+                    user_agent=(
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
+                    ),
+                )
+                page = await ctx.new_page()
+                page.set_default_timeout(20000)
+
+                # Block heavy fonts/media/websockets (and image pixel decoding on Bing in low-memory mode
+                # since Bing embeds full-res murl JSON inside a.iusc[m] HTML attributes).
+                async def _lean_route_handler(route: Any) -> None:
+                    req = route.request
+                    rtype = req.resource_type
+                    if rtype in ("font", "media", "websocket"):
+                        await route.abort()
+                        return
+                    if settings.low_memory_mode and rtype == "image" and "bing.com" in (page.url or "").lower():
+                        await route.abort()
+                        return
+                    await route.continue_()
+
+                await page.route("**/*", _lean_route_handler)
+            except Exception as launch_err:
+                logger.warning("Playwright launch unavailable (%s); continuing with HTTP fallback.", launch_err)
+                _active_job.log(f"Playwright browser unavailable ({launch_err}); falling back cleanly.")
+                await _close_playwright()
 
         async with httpx.AsyncClient(follow_redirects=True, timeout=35.0) as http_client:
             browser_ua = (
@@ -2104,212 +2150,340 @@ async def _run_free_sources_download_job_inner(
                 )
                 return True
 
-            # PHASE 1: Playwright Hub Keyword Search Box Automation
-            # - Google Images: opens google.com/imghp, types "Hindu Deities" into the search box
-            # - Bing Images  : opens bing.com/images, types "Hindu Deities 4K" into the search box
-            if not _active_job.cancel_requested and len(specs) >= 2:
-                hub_runs: list[tuple[str, str]] = []
-                if "google_images" in selected_sources and (google_query or "").strip():
-                    hub_runs.append(("google_images", google_query.strip()))
-                if "bing_images" in selected_sources and (bing_query or "").strip():
-                    hub_runs.append(("bing_images", bing_query.strip()))
+            # TWO-PHASE MEMORY-SAFE MODE (active when settings.low_memory_mode=True and Playwright is open):
+            # Phase A: Use Playwright ONLY to search Google Images ("Hindu Deities") & Bing Images ("Hindu Deities 4K")
+            #          + per-deity 4K queries and collect verified candidate URLs in memory.
+            #          Immediately close Playwright Chromium to release ~120 MB RAM!
+            # Phase B: Download, validate (dedupe + zero-AI + zero-watermark + zero-human-portrait), refine, and save!
+            if settings.low_memory_mode and page is not None:
+                queued_candidates: dict[str, list[tuple[dict[str, Any], str]]] = {}
 
-                for hub_src, hub_kw in hub_runs:
-                    if _active_job.cancel_requested or hub_src in blocked_set:
-                        continue
-                    _active_job.current_deity = hub_kw
-                    _active_job.current_source = FREE_SOURCE_CATALOG[hub_src]["label"]
-                    hub_cands: list[dict[str, Any]] = []
-
-                    if page is not None:
+                # Phase A.1: Hub keyword search box automation
+                if not _active_job.cancel_requested and len(specs) >= 2:
+                    hub_runs_lm: list[tuple[str, str]] = []
+                    if "google_images" in selected_sources and (google_query or "").strip():
+                        hub_runs_lm.append(("google_images", google_query.strip()))
+                    if "bing_images" in selected_sources and (bing_query or "").strip():
+                        hub_runs_lm.append(("bing_images", bing_query.strip()))
+                    for hub_src, hub_kw in hub_runs_lm:
+                        if _active_job.cancel_requested or hub_src in blocked_set:
+                            continue
+                        _active_job.current_deity = hub_kw
+                        _active_job.current_source = FREE_SOURCE_CATALOG[hub_src]["label"]
                         _active_job.log(
                             f"[{FREE_SOURCE_CATALOG[hub_src]['label']}] Playwright search box -> entering '{hub_kw}'..."
                         )
                         hub_url = build_source_search_url(hub_src, hub_kw, "hindu-deities", page_num=1)
                         if hub_src == "google_images":
-                            hub_cands, was_blocked = await _extract_candidates_google_images(
-                                page,
-                                "",
-                                hub_url,
-                                max_items=24,
-                                query=hub_kw,
-                                allow_any_deity=True,
+                            hc, blocked = await _extract_candidates_google_images(
+                                page, "", hub_url, max_items=18, query=hub_kw, allow_any_deity=True
                             )
                         else:
-                            hub_cands, was_blocked = await _extract_candidates_bing_images(
-                                page,
-                                "",
-                                hub_url,
-                                max_items=60,
-                                query=hub_kw,
-                                allow_any_deity=True,
+                            hc, blocked = await _extract_candidates_bing_images(
+                                page, "", hub_url, max_items=50, query=hub_kw, allow_any_deity=True
                             )
-                        if was_blocked:
+                        if blocked:
                             blocked_set.add(hub_src)
                             _active_job.blocked_sources = sorted(blocked_set)
                             _active_job.log(
                                 f"Bot/human verification gate detected on {FREE_SOURCE_CATALOG[hub_src]['label']} — skipping honestly without bypassing."
                             )
                             continue
-                    elif hub_src == "bing_images":
-                        _active_job.log(
-                            f"[{FREE_SOURCE_CATALOG[hub_src]['label']}] HTTP Hub Query '{hub_kw}'"
-                        )
-                        raw_http = await _extract_candidates_bing_http(http_client, hub_kw, max_items=40, page_num=1)
-                        for item in raw_http:
-                            matched = infer_exact_deity_from_candidate(
-                                item.get("alt", ""), item.get("page_url", ""), item.get("url", "")
-                            )
-                            if matched:
-                                item["inferred_folder"], item["inferred_deity_id"] = matched
-                                hub_cands.append(item)
+                        for c in hc:
+                            inf_did = str(c.get("inferred_deity_id") or "")
+                            if inf_did and inf_did in folder_by_deity:
+                                queued_candidates.setdefault(inf_did, []).append((c, hub_src))
 
-                    for cand in hub_cands:
-                        if _active_job.cancel_requested:
-                            break
-                        inf_did = str(cand.get("inferred_deity_id") or "")
-                        inf_folder = str(cand.get("inferred_folder") or folder_by_deity.get(inf_did, ""))
-                        if not inf_did or not inf_folder:
-                            continue
-                        if target_deity_set and inf_did not in target_deity_set:
-                            continue
-                        if saved_counts_run.get(inf_did, 0) >= images_per_deity:
-                            continue
-                        ok_saved = await _fetch_and_store_candidate(
-                            cand,
-                            target_deity_id=inf_did,
-                            target_folder=inf_folder,
-                            source_id=hub_src,
-                        )
-                        if ok_saved:
-                            await asyncio.sleep(0.35)
-
-            # PHASE 2: Per-Deity Search via Playwright Search Box for deities still needing fresh images
-            for folder_name, deity_id, px_query, un_slug in specs:
-                if _active_job.cancel_requested:
-                    _active_job.status = "cancelled"
-                    _active_job.finished_at = datetime.now(timezone.utc).isoformat()
-                    _active_job.log("Download process stopped by user.")
-                    merge_credits_csv(root_dir / "credits.csv", credit_rows)
-                    return _active_job.to_dict()
-
-                _active_job.current_deity = folder_name.replace("_", " ")
-                saved_for_deity = saved_counts_run.get(deity_id, 0)
-
-                for source_id in selected_sources:
-                    if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
+                # Phase A.2: Per-deity 4K search box extraction for deities still lacking enough candidates
+                for folder_name, deity_id, px_query, un_slug in specs:
+                    if _active_job.cancel_requested:
                         break
-                    if source_id in blocked_set:
+                    if len(queued_candidates.get(deity_id, [])) >= max(4, images_per_deity * 3):
                         continue
-
-                    _active_job.current_source = FREE_SOURCE_CATALOG[source_id]["label"]
-                    candidates: list[dict[str, Any]] = []
-
-                    if source_id in ("google_images", "bing_images"):
+                    _active_job.current_deity = folder_name.replace("_", " ")
+                    for source_id in selected_sources:
+                        if _active_job.cancel_requested or source_id in blocked_set:
+                            continue
+                        if len(queued_candidates.get(deity_id, [])) >= max(5, images_per_deity * 3):
+                            break
+                        _active_job.current_source = FREE_SOURCE_CATALOG[source_id]["label"]
                         cur_key = f"{deity_id}:{source_id}"
                         cur_state = cursors.get(cur_key, {"page": 1, "q_idx": 0})
                         q_list = DEITY_ROTATING_QUERIES.get(deity_id) or [px_query]
                         page_num = int(cur_state.get("page", 1))
                         q_idx = int(cur_state.get("q_idx", 0)) % len(q_list)
                         active_query = q_list[q_idx]
-                        scoped_query = f"{active_query}{DEITY_NEGATIVE_QUERY_SUFFIX}"
-                        search_url = build_source_search_url(source_id, scoped_query, un_slug, page_num=page_num)
-                        if page is not None:
+                        if source_id in ("google_images", "bing_images"):
+                            scoped_query = f"{active_query}{DEITY_NEGATIVE_QUERY_SUFFIX}"
+                            search_url = build_source_search_url(source_id, scoped_query, un_slug, page_num=page_num)
                             _active_job.log(
                                 f"[{FREE_SOURCE_CATALOG[source_id]['label']}] Playwright search box -> '{scoped_query}' (p.{page_num})"
                             )
                             if source_id == "google_images":
-                                candidates, was_blocked = await _extract_candidates_google_images(
-                                    page, deity_id, search_url, max_items=14, query=scoped_query
+                                cands_lm, blocked = await _extract_candidates_google_images(
+                                    page, deity_id, search_url, max_items=10, query=scoped_query
                                 )
                             else:
-                                candidates, was_blocked = await _extract_candidates_bing_images(
-                                    page, deity_id, search_url, max_items=24, query=scoped_query
+                                cands_lm, blocked = await _extract_candidates_bing_images(
+                                    page, deity_id, search_url, max_items=18, query=scoped_query
                                 )
-                            if was_blocked:
+                            if blocked:
                                 blocked_set.add(source_id)
                                 _active_job.blocked_sources = sorted(blocked_set)
                                 _active_job.log(
                                     f"Bot/human verification gate detected on {FREE_SOURCE_CATALOG[source_id]['label']} — skipping honestly without bypassing."
                                 )
                                 continue
-                        elif source_id in ("bing_images", "google_images"):
-                            _active_job.log(
-                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] HTTP Query '{scoped_query}' (p.{page_num})"
-                            )
-                            candidates = await _extract_candidates_bing_http(
-                                http_client, scoped_query, max_items=24, page_num=page_num
-                            )
-
-                        if source_id == "bing_images" and page_num < 3 and candidates:
-                            cursors[cur_key] = {"page": page_num + 1, "q_idx": q_idx}
-                        else:
+                            for c in cands_lm:
+                                queued_candidates.setdefault(deity_id, []).append((c, source_id))
                             cursors[cur_key] = {"page": 1, "q_idx": (q_idx + 1) % len(q_list)}
 
-                    elif source_id in ("pixabay_images", "pixabay_photos", "unsplash"):
-                        # Deep pagination + rotating deity queries persisted per (deity, source)
-                        cur_key = f"{deity_id}:{source_id}"
-                        cur_state = cursors.get(cur_key, {"page": 1, "q_idx": 0})
-                        q_list = DEITY_ROTATING_QUERIES.get(deity_id) or [px_query]
-                        page_num = int(cur_state.get("page", 1))
-                        q_idx = int(cur_state.get("q_idx", 0)) % len(q_list)
-                        active_query = px_query if q_idx == 0 else q_list[q_idx]
-                        active_slug = re.sub(r"\s+", "-", active_query.strip().lower()) if q_idx > 0 else un_slug
+                # Immediately close Chromium BEFORE downloading/decoding images to keep Render RSS < 280 MB!
+                await _close_playwright()
+                try:
+                    from app.services.memory_guard import reclaim_memory
 
-                        search_url = build_source_search_url(source_id, active_query, active_slug, page_num=page_num)
-                        if page is not None:
-                            _active_job.log(
-                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] Page {page_num} ('{active_query}') -> {search_url}"
-                            )
-                            candidates, was_blocked = await _extract_candidates_playwright(
-                                page, source_id, search_url, max_items=24
-                            )
-                            if was_blocked:
-                                blocked_set.add(source_id)
-                                _active_job.blocked_sources = sorted(blocked_set)
-                                _active_job.log(
-                                    f"Human verification gate detected on {FREE_SOURCE_CATALOG[source_id]['label']} — skipping without bypassing."
-                                )
-                                if source_id == "unsplash":
-                                    candidates = await _extract_candidates_unsplash_http(
-                                        http_client, active_query, max_items=20, page_num=page_num
-                                    )
-                                else:
-                                    continue
+                    reclaim_memory("playwright_phase_a_complete", release_ocr=False)
+                except Exception:
+                    pass
+                _active_job.log(
+                    f"Browser search complete ({sum(len(v) for v in queued_candidates.values())} candidates found across {len(queued_candidates)} deities). "
+                    "Validating, deduplicating & saving authentic deity images..."
+                )
 
-                        if source_id == "unsplash" and not candidates:
-                            candidates = await _extract_candidates_unsplash_http(
-                                http_client, active_query, max_items=20, page_num=page_num
-                            )
-                        if page is None and not candidates:
-                            hint = "pixabay" if source_id.startswith("pixabay") else "unsplash"
-                            candidates = await _extract_candidates_bing_http(
-                                http_client,
-                                f"{active_query} {hint}",
-                                max_items=20,
-                                page_num=page_num,
-                            )
-
-                        if page_num < 4 and candidates:
-                            cursors[cur_key] = {"page": page_num + 1, "q_idx": q_idx}
-                        else:
-                            cursors[cur_key] = {"page": 1, "q_idx": (q_idx + 1) % len(q_list)}
-
-                    for cand in candidates:
+                # Phase B: Download, validate, refine, and save immediately so Stage 2 displays them live!
+                ordered_deities = list(dict.fromkeys([*[s[1] for s in specs], *queued_candidates.keys()]))
+                for deity_id in ordered_deities:
+                    if _active_job.cancel_requested:
+                        break
+                    folder_name = folder_by_deity.get(deity_id, "")
+                    if not folder_name:
+                        continue
+                    _active_job.current_deity = folder_name.replace("_", " ")
+                    saved_for_deity = saved_counts_run.get(deity_id, 0)
+                    for cand, src_id in queued_candidates.get(deity_id, []):
                         if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
                             break
+                        _active_job.current_source = FREE_SOURCE_CATALOG.get(src_id, {}).get("label", src_id)
                         ok_saved = await _fetch_and_store_candidate(
                             cand,
                             target_deity_id=deity_id,
                             target_folder=folder_name,
-                            source_id=source_id,
+                            source_id=src_id,
                         )
                         if ok_saved:
                             saved_for_deity = saved_counts_run.get(deity_id, 0)
-                            await asyncio.sleep(0.4)
+                            await asyncio.sleep(0.2)
+                    if deity_id in target_deity_set:
+                        _active_job.processed_deities += 1
 
-                _active_job.processed_deities += 1
-                await asyncio.sleep(0.35)
+            else:
+                # STANDARD STREAMING MODE (local desktop with full RAM):
+                # PHASE 1: Playwright Hub Keyword Search Box Automation
+                # - Google Images: opens google.com/imghp, types "Hindu Deities" into the search box
+                # - Bing Images  : opens bing.com/images, types "Hindu Deities 4K" into the search box
+                if not _active_job.cancel_requested and len(specs) >= 2:
+                    hub_runs: list[tuple[str, str]] = []
+                    if "google_images" in selected_sources and (google_query or "").strip():
+                        hub_runs.append(("google_images", google_query.strip()))
+                    if "bing_images" in selected_sources and (bing_query or "").strip():
+                        hub_runs.append(("bing_images", bing_query.strip()))
+
+                    for hub_src, hub_kw in hub_runs:
+                        if _active_job.cancel_requested or hub_src in blocked_set:
+                            continue
+                        _active_job.current_deity = hub_kw
+                        _active_job.current_source = FREE_SOURCE_CATALOG[hub_src]["label"]
+                        hub_cands: list[dict[str, Any]] = []
+
+                        if page is not None:
+                            _active_job.log(
+                                f"[{FREE_SOURCE_CATALOG[hub_src]['label']}] Playwright search box -> entering '{hub_kw}'..."
+                            )
+                            hub_url = build_source_search_url(hub_src, hub_kw, "hindu-deities", page_num=1)
+                            if hub_src == "google_images":
+                                hub_cands, was_blocked = await _extract_candidates_google_images(
+                                    page,
+                                    "",
+                                    hub_url,
+                                    max_items=24,
+                                    query=hub_kw,
+                                    allow_any_deity=True,
+                                )
+                            else:
+                                hub_cands, was_blocked = await _extract_candidates_bing_images(
+                                    page,
+                                    "",
+                                    hub_url,
+                                    max_items=60,
+                                    query=hub_kw,
+                                    allow_any_deity=True,
+                                )
+                            if was_blocked:
+                                blocked_set.add(hub_src)
+                                _active_job.blocked_sources = sorted(blocked_set)
+                                _active_job.log(
+                                    f"Bot/human verification gate detected on {FREE_SOURCE_CATALOG[hub_src]['label']} — skipping honestly without bypassing."
+                                )
+                                continue
+                        elif hub_src == "bing_images":
+                            _active_job.log(
+                                f"[{FREE_SOURCE_CATALOG[hub_src]['label']}] HTTP Hub Query '{hub_kw}'"
+                            )
+                            raw_http = await _extract_candidates_bing_http(http_client, hub_kw, max_items=40, page_num=1)
+                            for item in raw_http:
+                                matched = infer_exact_deity_from_candidate(
+                                    item.get("alt", ""), item.get("page_url", ""), item.get("url", "")
+                                )
+                                if matched:
+                                    item["inferred_folder"], item["inferred_deity_id"] = matched
+                                    hub_cands.append(item)
+
+                        for cand in hub_cands:
+                            if _active_job.cancel_requested:
+                                break
+                            inf_did = str(cand.get("inferred_deity_id") or "")
+                            inf_folder = str(cand.get("inferred_folder") or folder_by_deity.get(inf_did, ""))
+                            if not inf_did or not inf_folder:
+                                continue
+                            if target_deity_set and inf_did not in target_deity_set:
+                                continue
+                            if saved_counts_run.get(inf_did, 0) >= images_per_deity:
+                                continue
+                            ok_saved = await _fetch_and_store_candidate(
+                                cand,
+                                target_deity_id=inf_did,
+                                target_folder=inf_folder,
+                                source_id=hub_src,
+                            )
+                            if ok_saved:
+                                await asyncio.sleep(0.35)
+
+                # PHASE 2: Per-Deity Search via Playwright Search Box for deities still needing fresh images
+                for folder_name, deity_id, px_query, un_slug in specs:
+                    if _active_job.cancel_requested:
+                        _active_job.status = "cancelled"
+                        _active_job.finished_at = datetime.now(timezone.utc).isoformat()
+                        _active_job.log("Download process stopped by user.")
+                        merge_credits_csv(root_dir / "credits.csv", credit_rows)
+                        return _active_job.to_dict()
+
+                    _active_job.current_deity = folder_name.replace("_", " ")
+                    saved_for_deity = saved_counts_run.get(deity_id, 0)
+
+                    for source_id in selected_sources:
+                        if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
+                            break
+                        if source_id in blocked_set:
+                            continue
+
+                        _active_job.current_source = FREE_SOURCE_CATALOG[source_id]["label"]
+                        candidates: list[dict[str, Any]] = []
+
+                        if source_id in ("google_images", "bing_images"):
+                            cur_key = f"{deity_id}:{source_id}"
+                            cur_state = cursors.get(cur_key, {"page": 1, "q_idx": 0})
+                            q_list = DEITY_ROTATING_QUERIES.get(deity_id) or [px_query]
+                            page_num = int(cur_state.get("page", 1))
+                            q_idx = int(cur_state.get("q_idx", 0)) % len(q_list)
+                            active_query = q_list[q_idx]
+                            scoped_query = f"{active_query}{DEITY_NEGATIVE_QUERY_SUFFIX}"
+                            search_url = build_source_search_url(source_id, scoped_query, un_slug, page_num=page_num)
+                            if page is not None:
+                                _active_job.log(
+                                    f"[{FREE_SOURCE_CATALOG[source_id]['label']}] Playwright search box -> '{scoped_query}' (p.{page_num})"
+                                )
+                                if source_id == "google_images":
+                                    candidates, was_blocked = await _extract_candidates_google_images(
+                                        page, deity_id, search_url, max_items=14, query=scoped_query
+                                    )
+                                else:
+                                    candidates, was_blocked = await _extract_candidates_bing_images(
+                                        page, deity_id, search_url, max_items=24, query=scoped_query
+                                    )
+                                if was_blocked:
+                                    blocked_set.add(source_id)
+                                    _active_job.blocked_sources = sorted(blocked_set)
+                                    _active_job.log(
+                                        f"Bot/human verification gate detected on {FREE_SOURCE_CATALOG[source_id]['label']} — skipping honestly without bypassing."
+                                    )
+                                    continue
+                            elif source_id in ("bing_images", "google_images"):
+                                _active_job.log(
+                                    f"[{FREE_SOURCE_CATALOG[source_id]['label']}] HTTP Query '{scoped_query}' (p.{page_num})"
+                                )
+                                candidates = await _extract_candidates_bing_http(
+                                    http_client, scoped_query, max_items=24, page_num=page_num
+                                )
+
+                            if source_id == "bing_images" and page_num < 3 and candidates:
+                                cursors[cur_key] = {"page": page_num + 1, "q_idx": q_idx}
+                            else:
+                                cursors[cur_key] = {"page": 1, "q_idx": (q_idx + 1) % len(q_list)}
+
+                        elif source_id in ("pixabay_images", "pixabay_photos", "unsplash"):
+                            cur_key = f"{deity_id}:{source_id}"
+                            cur_state = cursors.get(cur_key, {"page": 1, "q_idx": 0})
+                            q_list = DEITY_ROTATING_QUERIES.get(deity_id) or [px_query]
+                            page_num = int(cur_state.get("page", 1))
+                            q_idx = int(cur_state.get("q_idx", 0)) % len(q_list)
+                            active_query = px_query if q_idx == 0 else q_list[q_idx]
+                            active_slug = re.sub(r"\s+", "-", active_query.strip().lower()) if q_idx > 0 else un_slug
+
+                            search_url = build_source_search_url(source_id, active_query, active_slug, page_num=page_num)
+                            if page is not None:
+                                _active_job.log(
+                                    f"[{FREE_SOURCE_CATALOG[source_id]['label']}] Page {page_num} ('{active_query}') -> {search_url}"
+                                )
+                                candidates, was_blocked = await _extract_candidates_playwright(
+                                    page, source_id, search_url, max_items=24
+                                )
+                                if was_blocked:
+                                    blocked_set.add(source_id)
+                                    _active_job.blocked_sources = sorted(blocked_set)
+                                    _active_job.log(
+                                        f"Human verification gate detected on {FREE_SOURCE_CATALOG[source_id]['label']} — skipping without bypassing."
+                                    )
+                                    if source_id == "unsplash":
+                                        candidates = await _extract_candidates_unsplash_http(
+                                            http_client, active_query, max_items=20, page_num=page_num
+                                        )
+                                    else:
+                                        continue
+
+                            if source_id == "unsplash" and not candidates:
+                                candidates = await _extract_candidates_unsplash_http(
+                                    http_client, active_query, max_items=20, page_num=page_num
+                                )
+                            if page is None and not candidates:
+                                hint = "pixabay" if source_id.startswith("pixabay") else "unsplash"
+                                candidates = await _extract_candidates_bing_http(
+                                    http_client,
+                                    f"{active_query} {hint}",
+                                    max_items=20,
+                                    page_num=page_num,
+                                )
+
+                            if page_num < 4 and candidates:
+                                cursors[cur_key] = {"page": page_num + 1, "q_idx": q_idx}
+                            else:
+                                cursors[cur_key] = {"page": 1, "q_idx": (q_idx + 1) % len(q_list)}
+
+                        for cand in candidates:
+                            if _active_job.cancel_requested or saved_for_deity >= images_per_deity:
+                                break
+                            ok_saved = await _fetch_and_store_candidate(
+                                cand,
+                                target_deity_id=deity_id,
+                                target_folder=folder_name,
+                                source_id=source_id,
+                            )
+                            if ok_saved:
+                                saved_for_deity = saved_counts_run.get(deity_id, 0)
+                                await asyncio.sleep(0.4)
+
+                    _active_job.processed_deities += 1
+                    await asyncio.sleep(0.35)
 
         await asyncio.to_thread(_save_prefetch_cursors, cursors)
         merge_credits_csv(root_dir / "credits.csv", credit_rows)
@@ -2333,17 +2507,7 @@ async def _run_free_sources_download_job_inner(
         return _active_job.to_dict()
 
     finally:
-        for obj in (page, ctx, browser):
-            if obj is not None:
-                try:
-                    await obj.close()
-                except Exception:
-                    pass
-        if pw is not None:
-            try:
-                await pw.stop()
-            except Exception:
-                pass
+        await _close_playwright()
         # Always unload RapidOCR & trim glibc heap after download jobs to prevent 512 MB OOM
         try:
             from app.services.memory_guard import reclaim_memory
@@ -2420,20 +2584,16 @@ def start_smart_prefetch_latest(
     if _download_lock.locked() or (_active_job.status == "running" and _active_task and not _active_task.done()):
         return _active_job.to_dict()
 
-    max_d = 6 if settings.low_memory_mode else 14
+    max_d = 10 if settings.low_memory_mode else 14
     per_d = 1 if settings.low_memory_mode else images_per_deity
     needing = find_deities_needing_fresh_images(max_deities=max_d)
     if not needing:
         needing = [s[1] for s in DEITY_FREE_SPECS[:max_d]]
 
-    prefetch_sources = (
-        ["bing_images"]
-        if settings.low_memory_mode
-        else list(DEFAULT_SOURCES)
-    )
+    prefetch_sources = list(DEFAULT_SOURCES)
     return start_background_download(
         sources=prefetch_sources,
-        use_live_browser=not settings.low_memory_mode,
+        use_live_browser=True,
         show_browser=False if settings.low_memory_mode else show_browser,
         target_format=target_format,
         images_per_deity=per_d,

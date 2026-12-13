@@ -1304,6 +1304,26 @@ def test_anti_human_portrait_deity_validation_and_post_deletion(tmp_path):
         missing = client.delete("/api/facebook/posts/999999")
         assert missing.status_code == 404
 
+        # 6. Stage 2 -> Stage 3 direct approval endpoint validates & schedules an authentic reference image
+        pages = client.get("/api/facebook/pages").json()
+        refs = client.get("/api/batch/references").json()
+        assert refs["total"] >= 1
+        pick = next((it for it in refs["items"] if it["deity_id"] in ("ganesha", "lakshmi", "vishnu", "shiva", "hanuman")), refs["items"][0])
+        app_ref = client.post(
+            "/api/batch/references/approve-item",
+            json={
+                "rel_path": pick["rel_path"],
+                "source": pick["source"],
+                "deity_id": pick["deity_id"],
+                "page_id": pages[0]["id"],
+                "language": "Telugu",
+                "size": "1080x1350",
+            },
+        )
+        assert app_ref.status_code == 200, app_ref.text
+        assert app_ref.json()["status"] == "scheduled"
+
+
 
 
 

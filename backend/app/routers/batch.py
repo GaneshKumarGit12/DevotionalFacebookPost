@@ -58,6 +58,16 @@ class ReferenceRefineRequest(BaseModel):
     target_format: str = "1080x1350"
 
 
+class ApproveReferenceRequest(BaseModel):
+    rel_path: str
+    source: str = "devotional_images"
+    deity_id: str
+    page_id: int
+    language: str = "Telugu"
+    size: str = "1080x1350"
+    style: str = "Traditional Tanjore"
+
+
 class SchedulerRunRequest(BaseModel):
     mode: str = "run_next"  # run_next | check_due
     post_id: int | None = None
@@ -606,6 +616,144 @@ def delete_reference_file(path: str = Query(...)):
     resolved = _resolve_reference_file(path, source="devotional_images")
     resolved.unlink(missing_ok=True)
     return {"deleted": True, "rel_path": path}
+
+
+@router.post("/references/approve-item")
+async def approve_reference_item_to_queue(req: ApproveReferenceRequest, db: Session = Depends(get_db)):
+    """
+    Stage 2 -> Stage 3 direct Verification & Approval action:
+    Validates a downloaded Stage 2 image (zero watermark/text, zero human portrait,
+    strict deduplication, Facebook compliance), creates its devotional post + hashtags,
+    and moves the approved image into the Stage 3 Facebook posting queue.
+    """
+    from app.services.caption import generate_caption_and_hashtags
+    from app.services.compliance import validate_facebook_compliance
+    from app.services.dedupe import (
+        check_content_uniqueness,
+        compute_sha256,
+        is_image_already_posted,
+        record_in_ledger,
+        validate_image_quality,
+    )
+    from app.services.deity_visual_guard import detect_non_deity_human_portrait
+    from app.services.image_post import postprocess_image, refine_reference_image
+    from app.services.watermark_guard import detect_image_text_or_watermark
+
+    deity = db.get(Deity, req.deity_id)
+    if not deity:
+        raise HTTPException(status_code=404, detail=f"Deity '{req.deity_id}' not found")
+
+    resolved = _resolve_reference_file(req.rel_path, source=req.source)
+    raw_bytes = resolved.read_bytes()
+    src_sha = compute_sha256(raw_bytes)
+
+    wm_ok, wm_reason, _ = detect_image_text_or_watermark(resolved)
+    if not wm_ok:
+        raise HTTPException(status_code=422, detail=f"Blocked by Zero-Text/Watermark guard: {wm_reason}")
+
+    vis_ok, vis_reason, _ = detect_non_deity_human_portrait(resolved, deity_id=deity.id)
+    if not vis_ok:
+        raise HTTPException(status_code=422, detail=f"Blocked by Authentic Deity Visual Guard: {vis_reason}")
+
+    refined_bytes = refine_reference_image(raw_bytes, style=req.style)
+    out_path = postprocess_image(
+        raw_bytes=refined_bytes,
+        deity=deity,
+        size_str=req.size,
+        add_frame=False,
+        add_mantra_overlay=False,
+    )
+    quality = validate_image_quality(out_path)
+    if not quality.passed:
+        out_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="Image quality validation failed: " + "; ".join(quality.issues))
+
+    already_posted, dup_reason = is_image_already_posted(
+        db,
+        sha256=quality.sha256,
+        dhash=quality.dhash,
+        ahash=quality.ahash,
+        mirror_dhash=quality.mirror_dhash,
+        center_dhash=quality.center_dhash,
+        source_ref_sha256=src_sha,
+        source_ref_path=req.rel_path,
+    )
+    if already_posted:
+        out_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=409, detail=f"Duplicate image blocked: {dup_reason}")
+
+    caption, tags = await generate_caption_and_hashtags(
+        deity=deity,
+        occasion=None,
+        language=req.language,
+        mode="template",
+        include_ai_disclosure=False,
+        hashtag_count=13,
+    )
+    dedupe = check_content_uniqueness(
+        db,
+        sha256=quality.sha256,
+        dhash=quality.dhash,
+        ahash=quality.ahash,
+        mirror_dhash=quality.mirror_dhash,
+        center_dhash=quality.center_dhash,
+        caption=caption,
+        hashtags=tags,
+        source_ref_sha256=src_sha,
+        source_ref_path=req.rel_path,
+    )
+    comp = validate_facebook_compliance(
+        caption=caption,
+        hashtags=tags,
+        image_width=quality.width,
+        image_height=quality.height,
+        deity_name=deity.name,
+        provider="external_ref",
+        allow_auto_schedule=True,
+    )
+    gen = Generation(
+        deity_id=deity.id,
+        style=req.style,
+        size=req.size,
+        language=req.language,
+        prompt=f"Verified authentic search image for {deity.name}",
+        seed=0,
+        provider="external_ref",
+        image_path=out_path.name,
+        caption=caption,
+        hashtags=json.dumps(tags, ensure_ascii=False),
+        status="draft",
+        approval_status="pending_review",
+        uniqueness_score=dedupe.uniqueness_score,
+        compliance_score=comp.score,
+        compliance_notes=f"Stage 2 Approved • Unique ({dedupe.uniqueness_score}%) • FB Policy Compliant ({comp.score}/100)",
+    )
+    db.add(gen)
+    db.commit()
+    db.refresh(gen)
+
+    record_in_ledger(
+        db,
+        generation_id=gen.id,
+        deity_id=deity.id,
+        quality=quality,
+        caption=caption,
+        hashtags=tags,
+        status="queued",
+        source_ref_sha256=src_sha,
+        source_ref_path=req.rel_path,
+    )
+
+    try:
+        posts = approve_and_schedule_generations(db, generation_ids=[gen.id], page_id=req.page_id)
+    except ValueError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from err
+    if not posts:
+        raise HTTPException(
+            status_code=422,
+            detail=gen.compliance_notes or "Image failed final 10-point auto-approval validation.",
+        )
+    return _serialize_post(posts[0])
 
 
 @router.post("/references/download")

@@ -110,6 +110,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
   const batchSectionRef = useRef<HTMLElement | null>(null);
   const schedulerSectionRef = useRef<HTMLElement | null>(null);
   const prevDlStatusRef = useRef<string>("idle");
+  const prevDlSavedRef = useRef<number>(0);
   const prevSchedRunRef = useRef<string>("idle");
 
   const activePageId = selectedPageId || pages[0]?.id || 1;
@@ -308,21 +309,32 @@ export function SchedulePage({ pages }: SchedulePageProps) {
 
   useEffect(() => {
     const cur = dlStatus?.status || "idle";
-    if (prevDlStatusRef.current === "running" && cur === "completed") {
+    const curSaved = dlStatus?.saved ?? 0;
+    // Live-refresh Stage 2 Verification & Approval gallery immediately as images are saved!
+    if (curSaved > prevDlSavedRef.current) {
+      queryClient.invalidateQueries({ queryKey: ["ref-summary"] });
+      setGalleryVersion(Date.now());
+      setGalleryExpanded(true);
+    }
+    prevDlSavedRef.current = curSaved;
+
+    if (prevDlStatusRef.current === "running" && (cur === "completed" || cur === "cancelled")) {
       queryClient.invalidateQueries({ queryKey: ["ref-summary"] });
       queryClient.invalidateQueries({ queryKey: ["providers-health"] });
       setGalleryVersion(Date.now());
-      if ((dlStatus?.saved ?? 0) > 0) {
+      if (curSaved > 0) {
         setGalleryTab("recent");
         setGalleryExpanded(true);
       }
       pushToast(
-        "success",
-        `Download complete! Saved ${dlStatus?.saved ?? 0} refined & deduplicated images. Review them below before clicking Generate 10 Unique Lords!`
+        curSaved > 0 ? "success" : "info",
+        curSaved > 0
+          ? `Download complete! Saved ${curSaved} verified authentic deity images — review & approve them in Stage 2 below.`
+          : `Download finished (0 new images saved; ${dlStatus?.skipped_duplicate ?? 0} duplicates, ${dlStatus?.skipped_offtopic ?? 0} filtered).`
       );
     }
     prevDlStatusRef.current = cur;
-  }, [dlStatus?.status, dlStatus?.saved, queryClient, pushToast]);
+  }, [dlStatus?.status, dlStatus?.saved, dlStatus?.skipped_duplicate, dlStatus?.skipped_offtopic, queryClient, pushToast]);
 
   const startDownloadMutation = useMutation({
     mutationFn: () =>
@@ -368,7 +380,27 @@ export function SchedulePage({ pages }: SchedulePageProps) {
     mutationFn: (relPath: string) => api.deleteReferenceImage(relPath),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ref-summary"] });
-      pushToast("info", "Removed image from server temporary reference gallery");
+      pushToast("info", "Removed image from Stage 2 verification gallery");
+    },
+    onError: (err: Error) => pushToast("error", err.message),
+  });
+
+  const approveRefMutation = useMutation({
+    mutationFn: (item: { rel_path: string; source: string; deity_id: string }) =>
+      api.approveReferenceToQueue({
+        rel_path: item.rel_path,
+        source: item.source,
+        deity_id: item.deity_id,
+        page_id: activePageId,
+        language: batchLanguage,
+        size: batchSize,
+      }),
+    onSuccess: (post) => {
+      queryClient.invalidateQueries({ queryKey: ["ref-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["schedule"] });
+      queryClient.invalidateQueries({ queryKey: ["batch-status"] });
+      queryClient.invalidateQueries({ queryKey: ["scheduler-live"] });
+      pushToast("success", `Approved ${post.deity_name} — moved to Stage 3 Posting Queue!`);
     },
     onError: (err: Error) => pushToast("error", err.message),
   });
@@ -1201,7 +1233,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div className="space-y-1.5">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#5A87B8]">
-              Stage 1 • Free Devotional Sources &amp; Server-Side Online Fetch (Temporary Storage)
+              Stage 1 • Search &amp; Download (Google Images &amp; Bing Images 4K — Zero AI)
             </p>
             <h2 className="text-lg font-bold text-[#0F2442] flex items-center gap-2">
               <DownloadCloud className="w-5 h-5 text-[#0B6BCB]" />
@@ -1388,7 +1420,10 @@ export function SchedulePage({ pages }: SchedulePageProps) {
                   Dupes Skipped: {dlStatus.skipped_duplicate}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold">
-                  Blurry Rejected: {dlStatus.skipped_blurry}
+                  Blurry: {dlStatus.skipped_blurry}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold">
+                  Filtered (AI/Portrait/WM): {dlStatus.skipped_offtopic}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
                   {dlStatus.progress_percent}%
@@ -1457,7 +1492,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#5A87B8]">
-                Stage 2 • Processed &amp; Deduplicated Images Review ({refSummary?.total ?? 0} Never-Posted Ready)
+                Stage 2 • Verification &amp; Approval ({refSummary?.total ?? 0} Authentic Unposted Ready)
               </p>
               {(refSummary?.excluded_posted_count ?? 0) > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
@@ -1467,7 +1502,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
             </div>
             <h2 className="text-lg font-bold text-[#0F2442] mt-0.5 flex items-center gap-2">
               <Images className="w-5 h-5 text-[#0B6BCB]" />
-              Review Unposted Candidate Images Before Generating {batchCount} Unique Lords
+              Verify &amp; Approve Downloaded Deity Images Before Posting Queue
             </h2>
             <p className="text-xs text-[#5C728D] mt-0.5">
               Strict deduplication active: every image already posted on Facebook ({refSummary?.posted_history_count ?? batchStatus?.stats?.posted_history_total ?? 0} tracked in permanent history) is automatically hidden from this candidate list and blocked from reuse.
@@ -1512,6 +1547,18 @@ export function SchedulePage({ pages }: SchedulePageProps) {
 
             <button
               type="button"
+              onClick={() => {
+                queryClient.invalidateQueries({ queryKey: ["ref-summary"] });
+                setGalleryVersion(Date.now());
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#DCECFB] bg-white hover:bg-[#F7FBFF] text-xs font-semibold text-[#0B6BCB] cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Refresh
+            </button>
+
+            <button
+              type="button"
               onClick={() => setGalleryExpanded((v) => !v)}
               className="px-3 py-1.5 rounded-xl border border-[#DCECFB] bg-white hover:bg-[#F7FBFF] text-xs font-semibold text-[#0B6BCB] cursor-pointer"
             >
@@ -1524,7 +1571,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
           <>
             {displayedGalleryItems.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#CBE2F8] bg-[#F9FCFF] p-6 text-center text-xs text-[#5C728D]">
-                No processed images match this filter yet. Click <strong>Start Playwright Download</strong> above to fetch fresh free images from Pixabay &amp; Unsplash.
+                No downloaded deity images awaiting verification yet. Click <strong>Start Playwright Download</strong> in Stage 1 above to collect authentic images from Google Images (&ldquo;{dlGoogleQuery}&rdquo;) &amp; Bing Images (&ldquo;{dlBingQuery}&rdquo;).
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 max-h-[520px] overflow-y-auto pr-1">
@@ -1557,16 +1604,31 @@ export function SchedulePage({ pages }: SchedulePageProps) {
                         </p>
                       </div>
                       <div className="flex items-center gap-1 pt-1 border-t border-[#EDF5FD]">
+                        <button
+                          type="button"
+                          disabled={approveRefMutation.isPending}
+                          onClick={() =>
+                            approveRefMutation.mutate({
+                              rel_path: item.rel_path,
+                              source: item.source,
+                              deity_id: item.deity_id,
+                            })
+                          }
+                          title="Approve image and move directly to Stage 3 Posting Queue"
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          Approve
+                        </button>
                         {item.can_delete && (
                           <button
                             type="button"
                             disabled={refineRefMutation.isPending}
                             onClick={() => refineRefMutation.mutate(item.rel_path)}
                             title={`Refine & auto-fit to ${dlFormat}`}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1 rounded-lg bg-[#EAF5FF] hover:bg-[#D8ECFD] text-[#0B6BCB] text-[10px] font-semibold cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1 px-1.5 py-1 rounded-lg bg-[#EAF5FF] hover:bg-[#D8ECFD] text-[#0B6BCB] text-[10px] font-semibold cursor-pointer"
                           >
                             <Wand2 className="w-3 h-3" />
-                            Refine
                           </button>
                         )}
                         {item.can_delete && (
@@ -1574,7 +1636,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
                             type="button"
                             disabled={deleteRefMutation.isPending}
                             onClick={() => deleteRefMutation.mutate(item.rel_path)}
-                            title="Remove from reference folder"
+                            title="Reject & delete image"
                             className="inline-flex items-center justify-center px-1.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-semibold cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -1620,7 +1682,7 @@ export function SchedulePage({ pages }: SchedulePageProps) {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#5A87B8]">
-              Stage 3 • Processed Image Generation, Post + Hashtags &amp; Approve All
+              Stage 3 • Queue &amp; Publishing (Approved Images Only — IST Auto-Scheduler)
             </p>
             <h1 className="text-xl font-bold text-[#0F2442] mt-0.5">
               10-Lord Unique Batch &amp; IST Auto-Scheduler

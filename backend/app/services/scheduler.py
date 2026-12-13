@@ -1420,17 +1420,13 @@ async def _auto_cycle_worker() -> None:
                             run_free_sources_download_job,
                         )
 
-                        dl_max = 4 if _cfg.low_memory_mode else 14
+                        dl_max = 10 if _cfg.low_memory_mode else 14
                         dl_per = 1 if _cfg.low_memory_mode else 2
-                        dl_sources = (
-                            ["bing_images"]
-                            if _cfg.low_memory_mode
-                            else list(DEFAULT_SOURCES)
-                        )
+                        dl_sources = list(DEFAULT_SOURCES)
                         needing = find_deities_needing_fresh_images(max_deities=dl_max)
                         await run_free_sources_download_job(
                             sources=dl_sources,
-                            use_live_browser=not _cfg.low_memory_mode,
+                            use_live_browser=True,
                             show_browser=False,
                             target_format=_auto_cycle.size,
                             images_per_deity=dl_per,

@@ -793,6 +793,7 @@ export const staticDemoApi = {
 
   refineReferenceImage: async () => localBackendOnlyError("Refining Reference Library"),
   deleteReferenceImage: async () => localBackendOnlyError("Deleting Reference Image"),
+  approveReferenceToQueue: async () => localBackendOnlyError("Approving Reference Image to Queue"),
   startReferenceDownload: async () => localBackendOnlyError("Reference Wallpaper Downloader"),
 
   getReferenceDownloadStatus: async (): Promise<DownloadJobStatus> => ({
