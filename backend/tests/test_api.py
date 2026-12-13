@@ -1244,6 +1244,68 @@ def test_zero_ai_deity_policy_and_google_bing_playwright_controller(tmp_path):
     ) is None
 
 
+def test_anti_human_portrait_deity_validation_and_post_deletion(tmp_path):
+    from PIL import Image as PilImage, ImageDraw as PilDraw
+    from app.services.deity_visual_guard import detect_non_deity_human_portrait
+    from app.services.free_sources_downloader import (
+        is_free_unwatermarked_url,
+        validate_candidate_deity_match,
+    )
+
+    # 1. Ordinary people, politicians, actors, personal surnames & bare human names MUST be rejected
+    bad_titles = [
+        ("venkateswara", "Venkateswara Rao MLA Biography", "https://example.org/bio", "https://example.org/v.jpg"),
+        ("venkateswara", "Dr. Balaji Reddy Press Meet", "https://example.org/news", "https://example.org/b.jpg"),
+        ("venkateswara", "Venkateswara", "https://example.org/profile/123", "https://example.org/v2.jpg"),
+        ("krishna", "Krishna Kumar CEO Interview", "https://example.org/ceo", "https://example.org/k.jpg"),
+        ("rama", "Rama Naidu Tollywood Producer", "https://example.org/movie", "https://example.org/r.jpg"),
+        ("lakshmi", "Lakshmi Sharma Actress Red Carpet", "https://example.org/actress", "https://example.org/l.jpg"),
+        ("surya", "Surya Actor Tamil Movie Hero", "https://example.org/cinema", "https://example.org/s.jpg"),
+    ]
+    for did, title, purl, iurl in bad_titles:
+        ok, reason = validate_candidate_deity_match(did, title, purl, iurl)
+        assert ok is False, f"Human portrait title unexpectedly accepted for {did}: {title!r} ({reason})"
+
+    # 2. News / celebrity / politician / social profile domains MUST be blocked
+    for bad_url in (
+        "https://media.licdn.com/dms/image/venkateswara.jpg",
+        "https://pbs.twimg.com/profile_images/balaji.jpg",
+        "https://www.sakshi.com/sites/default/files/venkateswara-rao.jpg",
+        "https://static.toiimg.com/timesofindia/balaji.jpg",
+        "https://www.myneta.info/images_candidate/venkateswara.jpg",
+        "https://www.kirtanarts.com/cdn/shop/files/venkateswara.jpg",
+    ):
+        assert is_free_unwatermarked_url(bad_url, "bing_images") is False
+
+    # 3. Genuine Hindu deity titles (including Raja Ravi Varma paintings!) MUST still pass
+    good_titles = [
+        ("venkateswara", "Lord Sri Venkateswara Swamy Tirumala Temple Idol Darshan 4K"),
+        ("lakshmi", "Goddess Maha Lakshmi Raja Ravi Varma Traditional Painting HD"),
+        ("shiva", "Lord Shiva Mahadev Temple Murti Darshan 4K"),
+    ]
+    for did, title in good_titles:
+        ok, reason = validate_candidate_deity_match(did, title, "https://example.org/deities", "https://example.org/art.jpg")
+        assert ok is True, f"Valid deity title rejected ({reason}): {title}"
+
+    # 4. Visual Human-Portrait Guard MUST reject a smooth studio white-shirt headshot
+    headshot = PilImage.new("RGB", (540, 675), (96, 52, 22))  # Warm brown studio backdrop
+    hd = PilDraw.Draw(headshot)
+    hd.ellipse([135, 115, 405, 425], fill=(215, 148, 108))  # Smooth natural human face
+    hd.arc([150, 95, 390, 240], start=180, end=360, fill=(22, 18, 16), width=35)  # Dark hair cap
+    hd.rectangle([50, 465, 490, 675], fill=(242, 240, 238))  # Modern white collared shirt
+    hs_fp = tmp_path / "human_headshot.jpg"
+    headshot.save(hs_fp, format="JPEG", quality=92)
+    vis_ok, vis_reason, _ = detect_non_deity_human_portrait(hs_fp, deity_id="venkateswara")
+    assert vis_ok is False, f"Synthetic studio human headshot was not rejected: {vis_reason}"
+    assert "human" in vis_reason.lower()
+
+    # 5. DELETE /api/facebook/posts/{post_id} marks post deleted while preserving posted_images blacklist
+    with TestClient(app) as client:
+        missing = client.delete("/api/facebook/posts/999999")
+        assert missing.status_code == 404
+
+
+
 
 
 

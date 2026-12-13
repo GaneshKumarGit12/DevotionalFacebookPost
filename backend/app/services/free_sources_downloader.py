@@ -215,6 +215,11 @@ BLOCKED_AD_URL_TOKENS = (
     "indianartideas",
     "maharaniarts",
     "tanjorepaintings",
+    "kirtanarts",
+    "myangadi",
+    "ompoojashop",
+    "budhshiv",
+    "svastika.in",
     "avatar",
     "profile-",
     "user_image",
@@ -252,6 +257,70 @@ BLOCKED_AD_URL_TOKENS = (
     "oig4.bing",
     "pollinations.ai",
     "huggingface.co",
+    # Strictly exclude news, politician, celebrity, movie, doctor & social-profile headshot domains
+    "linkedin.com",
+    "licdn.com",
+    "twitter.com",
+    "pbs.twimg.com",
+    "x.com/",
+    "instagram.com",
+    "cdninstagram.com",
+    "imdb.com",
+    "filmibeat",
+    "tupaki.com",
+    "greatandhra",
+    "gulte.com",
+    "123telugu",
+    "idlebrain",
+    "sakshi.com",
+    "eenadu.net",
+    "andhrajyothy",
+    "ntnews.com",
+    "namasthetelangaana",
+    "thehindu.com",
+    "timesofindia",
+    "indiatimes.com",
+    "ndtv.com",
+    "ndtvimg.com",
+    "indianexpress.com",
+    "hindustantimes.com",
+    "deccanchronicle",
+    "news18.com",
+    "indiatoday.in",
+    "tosshub.com",
+    "business-standard",
+    "livemint.com",
+    "moneycontrol",
+    "crunchbase",
+    "bloomberg.com",
+    "reuters.com",
+    "starsunfolded",
+    "wikibio",
+    "nettv4u",
+    "myneta.info",
+    "sansad.in",
+    "loksabha",
+    "rajyasabha",
+    "elections.in",
+    ".gov.in",
+    ".nic.in",
+    "oneindia.com",
+    "telugustop",
+    "telugubulletin",
+    "mirchi9",
+    "chitramala",
+    "ragalahari",
+    "cinejosh",
+    "bollywoodhungama",
+    "pinkvilla",
+    "koimoi",
+    "filmfare",
+    "espncricinfo",
+    "cricbuzz",
+    "practo.com",
+    "lybrate.com",
+    "zaubacorp",
+    "tofler.in",
 )
 
 AI_GENERATED_PATTERN = re.compile(
@@ -260,6 +329,57 @@ AI_GENERATED_PATTERN = re.compile(
     r"midjourney|dall[\s-]*e|stable[\s_-]*diffusion|flux[\s_-]*ai|leonardo[\s.]*ai|"
     r"bing[\s_-]*image[\s_-]*creator|ideogram|nightcafe|civitai|prompt[\s_-]*hero|"
     r"generated[\s_-]*by[\s_-]*ai|made[\s_-]*with[\s_-]*ai|created[\s_-]*with[\s_-]*ai"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+# Reject ordinary people, politicians, celebrities, actors, influencers, portraits & news headshots
+HUMAN_PERSON_PORTRAIT_PATTERN = re.compile(
+    r"\b("
+    r"mla|mp|minister|chief\s+minister|politician|leader|candidate|election|political\s+party|"
+    r"bjp|congress|tdp|ysrcp|brs|trs|dmk|aiadmk|jdu|aap|jana\s*sena|constituency|"
+    r"president|chairman|chairperson|director|ceo|cfo|cto|founder|co-?founder|executive|manager|"
+    r"officer|ias|ips|ifs|irs|advocate|lawyer|judge|justice|magistrate|doctor|dr\.|prof\.|professor|"
+    r"scientist|engineer|journalist|anchor|reporter|author|writer|poet|businessman|entrepreneur|"
+    r"industrialist|philanthropist|trustee|commissioner|collector|governor|mayor|sarpanch|councillor|"
+    r"actor|actress|hero|heroine|comedian|singer|playback\s+singer|musician|composer|lyricist|"
+    r"producer|filmmaker|celebrity|influencer|youtuber|vlogger|blogger|model|cricketer|batsman|"
+    r"bowler|athlete|player|coach|wrestler|tollywood|bollywood|kollywood|mollywood|sandalwood|"
+    r"cinema|film|movie|serial|tv\s+show|bigg\s+boss|red\s+carpet|interview|press\s+meet|"
+    r"press\s+conference|speech|rally|campaign|biography|wiki\s*bio|net\s+worth|lifestyle|"
+    r"headshot|passport\s+photo|profile\s+photo|profile\s+picture|selfie|candid|wedding|bride|groom|"
+    r"family\s+photo|birthday|obituary|passed\s+away|condolence|demise|man\s+smiling|woman\s+smiling|"
+    r"indian\s+man|indian\s+woman|regular\s+person|devotee|pilgrim|priest|pujari|archaka|swamiji|"
+    r"suit\s+and\s+tie|white\s+shirt|spectacles|eyeglasses|mustache|moustache"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+# Common Indian personal surnames paired with deity first names (e.g. 'Venkateswara Rao', 'Balaji Reddy', 'Krishna Kumar')
+# Note: 'Raja Ravi Varma' (classic Indian deity painter) is explicitly preserved before matching!
+INDIAN_PERSONAL_SURNAME_PATTERN = re.compile(
+    r"\b("
+    r"rao|reddy|naidu|chowdary|choudhary|goud|sharma|verma|gupta|agarwal|aggarwal|patel|"
+    r"kumar|singh|yadav|iyer|iyengar|nair|menon|pillai|desai|joshi|kulkarni|bhat|bhatt|shetty|"
+    r"pandey|mishra|tiwari|dubey|shukla|srivastava|chatterjee|banerjee|mukherjee|kapoor|khanna|"
+    r"malhotra|mehta|shah|jain|bose|dutta|sen|roy|sahu|behera|mohanty|patnaik|gowda|hegde|kamat|"
+    r"deshpande|patil|jadhav|shinde|pawar|thakur|rajput|chauhan|rathore|bajaj|birla|ambani|tata|"
+    r"adani|murthy|murty|sastry|shastri|raju|babu|garu|prasad\s+rao|prasad\s+reddy"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+# Mandatory sacred Hindu deity / temple / devotional art context (prevents matching plain human names!)
+DEVOTIONAL_CONTEXT_PATTERN = re.compile(
+    r"\b("
+    r"lord|bhagwan|bhagavan|goddess|deity|deities|god|gods|devi|maa|mata|swamy|swami|shri|sri|"
+    r"murti|murthi|moorthi|idol|idols|vigraham|statue|bronze|sculpture|temple|mandir|kovil|devalayam|"
+    r"darshan|darshanam|pooja|puja|aarti|arti|bhakti|devotional|hindu|sanatana|dharma|"
+    r"tanjore|thanjavur|pattachitra|pichwai|kalamkari|madhubani|ravi\s+varma|painting|artwork|art|wallpaper|"
+    r"shrine|sanctum|garbhagriha|alankaram|alankar|utsavam|mantra|stotra|chalisa|suprabhatam|"
+    r"perumal|tirumala|tirupati\s+balaji|sabarimala|vrindavan|ayodhya|dakshineswar|kedarnath|"
+    r"pandharpur|puri|chidambaram|pushkar|konark|divine|sacred|navagraha|mahadev|mahishasura|"
+    r"nataraja|nataraj|ganpati|vinayaka|anjaneya|bajrangbali|balaji\s+idol|balaji\s+temple|balaji\s+painting"
     r")\b",
     flags=re.IGNORECASE,
 )
@@ -375,17 +495,29 @@ def validate_candidate_deity_match(
 ) -> tuple[bool, str]:
     """
     STRICT exact-deity validation gate:
-    1. Rejects vector/clipart/commercial product mockups/animals/landscapes/non-Hindu topics.
-    2. Requires explicit exact-deity keyword match (NEVER accepts generic 'hindu god' or 'temple').
-    3. Rejects cross-deity mismatches (e.g. Ganesha photo in Dattatreya, Hanuman in Venkateswara, Murugan in Ayyappa).
+    1. Rejects AI-generated art, human portraits, politicians, celebrities, actors, personal surnames,
+       vector/clipart, commercial product mockups, animals, landscapes, and non-Hindu topics.
+    2. Requires explicit exact-deity keyword match AND explicit sacred devotional/deity context
+       (so plain human names like 'Venkateswara Rao' or 'Dr. Balaji' are NEVER accepted!).
+    3. Rejects cross-deity mismatches (e.g. Ganesha photo in Dattatreya, Hanuman in Venkateswara).
     """
     title_clean = (alt_text or "").strip()
     combined = f"{title_clean} {page_url} {image_url}"
     title_and_page = f"{title_clean} {page_url}"
 
+    # Preserve authentic 'Raja Ravi Varma' Hindu devotional paintings before surname filtering
+    surname_safe_title = re.sub(r"\braja\s+ravi\s+varma\b|\bravi\s+varma\b", "", title_clean, flags=re.IGNORECASE)
+    url_slug = f"{page_url} {image_url}"
+    url_slug_norm = re.sub(r"[-_/]+", " ", url_slug)
+    surname_safe_url = re.sub(r"\braja\s+ravi\s+varma\b|\bravi\s+varma\b", "", url_slug_norm, flags=re.IGNORECASE)
+
     if title_clean:
         if AI_GENERATED_PATTERN.search(title_clean):
             return False, "ai_generated_rejected"
+        if HUMAN_PERSON_PORTRAIT_PATTERN.search(title_clean):
+            return False, "human_person_portrait_rejected"
+        if INDIAN_PERSONAL_SURNAME_PATTERN.search(surname_safe_title):
+            return False, "human_personal_name_rejected"
         if not is_devotional_title_clean(title_clean):
             return False, "offtopic_title"
         if VECTOR_CLIPART_PATTERN.search(title_clean):
@@ -393,17 +525,23 @@ def validate_candidate_deity_match(
         if OFFTOPIC_NON_DEVOTIONAL_PATTERN.search(title_clean):
             return False, "non_devotional_or_product"
 
-    # Also check URL slug for AI-generated markers or commercial / animal / non-devotional tokens
-    url_slug = f"{page_url} {image_url}"
-    url_slug_norm = re.sub(r"[-_/]+", " ", url_slug)
+    # Check URL slug for AI-generated markers, human/politician/celebrity/surname tokens, or commercial/non-devotional tokens
     if AI_GENERATED_PATTERN.search(url_slug_norm):
         return False, "ai_generated_url_rejected"
+    if HUMAN_PERSON_PORTRAIT_PATTERN.search(url_slug_norm):
+        return False, "human_person_url_rejected"
+    if INDIAN_PERSONAL_SURNAME_PATTERN.search(surname_safe_url):
+        return False, "human_personal_name_url_rejected"
     if OFFTOPIC_NON_DEVOTIONAL_PATTERN.search(url_slug_norm):
         return False, "non_devotional_url"
 
     # STRICT mandatory exact-deity match: NEVER fall back to generic 'hindu'/'god'/'temple'
     if not is_deity_match(target_deity_id, combined):
         return False, "missing_exact_deity_keyword"
+
+    # STRICT mandatory sacred devotional context (rejects bare personal names like 'Venkateswara' or 'Balaji' with no deity context)
+    if not DEVOTIONAL_CONTEXT_PATTERN.search(f"{title_clean} {url_slug_norm}"):
+        return False, "missing_devotional_context"
 
     # Cross-deity conflict check on title + page URL (prevents Shiva/Ganesha/Hanuman leaking into Dattatreya/Ayyappa/Narasimha)
     conflict = has_conflicting_deity(target_deity_id, title_and_page if title_clean else combined)
@@ -452,32 +590,38 @@ def upgrade_image_url_resolution(url: str, source_id: str) -> str:
     return url
 
 
-# Rotating authentic real-photo & traditional-painting 4K queries per deity (never AI art!)
+# Rotating deity-specific sacred real-photo & traditional-painting 4K queries (never AI art, never human portraits!)
+DEITY_NEGATIVE_QUERY_SUFFIX = " -politician -actor -mla -mp -person -portrait -news -biography"
+
 DEITY_ROTATING_QUERIES: dict[str, list[str]] = {
-    "ganesha": ["lord ganesha temple idol 4k", "sri siddhi vinayaka traditional painting 4k", "ganpati murti darshan hd photo"],
-    "shiva": ["lord shiva temple idol 4k", "mahadev shiva traditional painting 4k", "shiva lingam temple darshan hd photo"],
-    "vishnu": ["lord maha vishnu temple idol 4k", "sri narayana vishnu traditional painting 4k", "lord vishnu murti darshan photo"],
-    "krishna": ["lord sri krishna temple idol 4k", "radha krishna traditional painting 4k", "vrindavan krishna murti darshan photo"],
-    "rama": ["lord sri rama temple idol 4k", "ayodhya ram lalla sri rama darshan 4k", "sri rama traditional tanjore painting"],
-    "hanuman": ["lord hanuman temple idol 4k", "sri anjaneya swamy traditional painting 4k", "bajrangbali hanuman murti darshan photo"],
-    "lakshmi": ["goddess maha lakshmi temple idol 4k", "sri lakshmi devi traditional painting 4k", "ashtalakshmi goddess murti photo"],
-    "saraswati": ["goddess saraswati veena traditional painting 4k", "maa saraswati temple idol 4k", "sri saraswati devi murti photo"],
-    "durga": ["goddess maa durga temple idol 4k", "sri durga devi traditional painting 4k", "durga puja pandal idol 4k photo"],
-    "parvati": ["goddess parvati temple idol 4k", "maa parvati traditional painting 4k", "uma maheshwara traditional painting"],
-    "kali": ["maa kali dakshineswar temple idol 4k", "goddess maha kali traditional painting 4k", "sri kali mata murti darshan photo"],
-    "venkateswara": ["sri venkateswara swamy tirupati balaji 4k", "tirupati balaji temple idol photo", "sri venkateswara traditional tanjore painting"],
-    "murugan": ["lord murugan temple idol 4k", "subramanya swamy murugan traditional painting 4k", "lord kartikeya murti darshan photo"],
-    "ayyappa": ["swami ayyappa sabarimala idol 4k", "lord ayyappa swamy traditional painting 4k", "sri dharma sastha ayyappa temple photo"],
-    "jagannath": ["lord jagannath puri temple idol 4k", "jagannath balabhadra subhadra traditional painting", "sri jagannath swamy rath yatra photo"],
-    "brahma": ["lord brahma pushkar temple idol 4k", "brahma dev traditional painting 4k", "bhagwan brahma hindu deity traditional art"],
-    "radha_krishna": ["radha krishna temple idol 4k", "sri radha krishna vrindavan darshan 4k", "radha krishna traditional tanjore painting"],
-    "narasimha": ["sri lakshmi narasimha swamy temple idol 4k", "lord narasimha swamy traditional painting 4k", "lakshmi narasimha murti darshan photo"],
-    "nataraja": ["shiva nataraja bronze statue 4k", "chidambaram nataraja temple photo", "lord nataraja traditional painting 4k"],
-    "surya": ["surya dev sun god temple idol 4k", "lord surya narayana traditional painting 4k", "surya bhagwan konark temple photo"],
-    "dattatreya": ["sri dattatreya swamy temple idol 4k", "lord dattatreya traditional painting 4k", "gurudev datta dattatreya darshan photo"],
-    "vittala": ["lord vitthal rukmini pandharpur idol 4k", "sri panduranga vithoba temple darshan photo", "vitthal mauli pandharpur 4k"],
-    "shirdi_sai": ["shirdi sai baba samadhi mandir 4k", "sri sai baba shirdi temple darshan photo", "shirdi sai baba real idol photo"],
-    "navagraha": ["navagraha hindu temple idols 4k", "navagraha nine planets traditional painting", "navagraha devata temple photo"],
+    "ganesha": ["lord ganesha temple idol murti 4k", "sri siddhi vinayaka traditional tanjore painting 4k", "ganpati temple idol darshan hd photo"],
+    "shiva": ["lord shiva temple idol murti 4k", "mahadev lord shiva traditional painting 4k", "shiva temple sanctum darshan hd photo"],
+    "vishnu": ["lord maha vishnu temple idol murti 4k", "sri narayana lord vishnu traditional painting 4k", "lord vishnu temple murti darshan photo"],
+    "krishna": ["lord sri krishna temple idol murti 4k", "radha krishna traditional tanjore painting 4k", "vrindavan lord krishna murti darshan photo"],
+    "rama": ["lord sri rama temple idol murti 4k", "ayodhya ram lalla sri rama temple darshan 4k", "lord sri rama traditional tanjore painting"],
+    "hanuman": ["lord hanuman temple idol murti 4k", "sri anjaneya swamy traditional painting 4k", "bajrangbali lord hanuman murti darshan photo"],
+    "lakshmi": ["goddess maha lakshmi temple idol murti 4k", "sri lakshmi devi traditional tanjore painting 4k", "ashtalakshmi goddess murti darshan photo"],
+    "saraswati": ["goddess saraswati veena traditional painting 4k", "maa saraswati temple idol murti 4k", "sri saraswati devi murti darshan photo"],
+    "durga": ["goddess maa durga temple idol murti 4k", "sri durga devi traditional painting 4k", "durga puja pandal goddess idol 4k photo"],
+    "parvati": ["goddess parvati temple idol murti 4k", "maa parvati traditional tanjore painting 4k", "uma maheshwara traditional deity painting"],
+    "kali": ["maa kali dakshineswar temple idol murti 4k", "goddess maha kali traditional painting 4k", "sri kali mata temple murti darshan photo"],
+    "venkateswara": [
+        "lord sri venkateswara swamy tirumala balaji idol murti 4k",
+        "tirupati balaji lord venkateswara traditional tanjore painting 4k",
+        "sri venkateswara swamy temple sanctum idol alankaram photo",
+    ],
+    "murugan": ["lord murugan temple idol murti 4k", "subramanya swamy lord murugan traditional painting 4k", "lord kartikeya temple murti darshan photo"],
+    "ayyappa": ["lord swami ayyappa sabarimala idol murti 4k", "lord ayyappa swamy traditional painting 4k", "sri dharma sastha ayyappa temple idol photo"],
+    "jagannath": ["lord jagannath puri temple idol murti 4k", "jagannath balabhadra subhadra traditional pattachitra painting", "sri jagannath swamy temple idol darshan photo"],
+    "brahma": ["lord brahma pushkar temple idol murti 4k", "lord brahma dev traditional painting 4k", "bhagwan brahma hindu deity traditional art"],
+    "radha_krishna": ["lord radha krishna temple idol murti 4k", "sri radha krishna vrindavan temple darshan 4k", "radha krishna traditional tanjore painting"],
+    "narasimha": ["lord sri lakshmi narasimha swamy temple idol murti 4k", "lord narasimha swamy traditional painting 4k", "lakshmi narasimha temple murti darshan photo"],
+    "nataraja": ["lord shiva nataraja bronze statue idol 4k", "chidambaram lord nataraja temple murti photo", "lord nataraja traditional painting 4k"],
+    "surya": ["lord surya dev sun god temple idol murti 4k", "lord surya narayana traditional painting 4k", "surya bhagwan konark temple statue photo"],
+    "dattatreya": ["lord sri dattatreya swamy temple idol murti 4k", "lord dattatreya traditional painting 4k", "gurudev datta lord dattatreya idol darshan photo"],
+    "vittala": ["lord vitthal rukmini pandharpur temple idol murti 4k", "sri panduranga vithoba temple murti darshan photo", "lord vitthal mauli pandharpur idol 4k"],
+    "shirdi_sai": ["shirdi sai baba samadhi mandir idol murti 4k", "sri sai baba shirdi temple marble idol darshan photo", "shirdi sai baba temple murti photo"],
+    "navagraha": ["navagraha hindu temple idols murti 4k", "navagraha nine planets traditional hindu painting", "navagraha devata temple idols photo"],
 }
 
 
@@ -1486,6 +1630,14 @@ def _process_and_save_image(
         logger.info("Rejected watermarked/text candidate for %s (%s): %s", deity_id, source_id, wm_reason)
         return "watermarked_or_text"
 
+    # Strict Authentic Hindu Deity Visual Guard: reject ordinary human portraits, politicians, celebrities & headshots
+    from app.services.deity_visual_guard import detect_non_deity_human_portrait
+
+    deity_vis_ok, deity_vis_reason, _ = detect_non_deity_human_portrait(rgb, deity_id=deity_id)
+    if not deity_vis_ok:
+        logger.warning("Rejected non-deity human portrait candidate for %s (%s): %s", deity_id, source_id, deity_vis_reason)
+        return "non_deity_person"
+
     raw_sharpness = compute_sharpness_score(rgb)
     if raw_sharpness < MIN_SHARPNESS_SCORE:
         return "blurry"
@@ -1770,9 +1922,9 @@ async def _run_free_sources_download_job_inner(
             ) -> bool:
                 cand_url = str(cand.get("url") or "")
                 cand_page_url = str(cand.get("page_url") or "")
+                page_url_low = cand_page_url.lower()
                 if not is_free_unwatermarked_url(cand_url, "bing_images") or any(
-                    bad in cand_page_url.lower()
-                    for bad in ("wikimedia.org", "wikipedia.org", "upload.wikimedia", "commons.wikimedia", "wikidata.org")
+                    bad in page_url_low for bad in BLOCKED_AD_URL_TOKENS
                 ):
                     _active_job.skipped_offtopic += 1
                     return False
@@ -1827,6 +1979,33 @@ async def _run_free_sources_download_job_inner(
                     _active_job.errors += 1
                     return False
 
+                # Optional Gemini Vision confirmation (when GEMINI_API_KEY is configured)
+                from app.services.deity_visual_guard import verify_deity_with_vision_llm
+
+                vis_ok, vis_reason = await verify_deity_with_vision_llm(
+                    raw_bytes,
+                    deity_name=target_folder.replace("_", " "),
+                    deity_id=target_deity_id,
+                )
+                if not vis_ok:
+                    logger.warning("Vision guard rejected candidate for %s (%s): %s", target_deity_id, source_id, vis_reason)
+                    _active_job.skipped_offtopic += 1
+                    if cand_url:
+                        seen_urls.add(cand_url)
+                        await asyncio.to_thread(
+                            _record_downloaded_asset,
+                            source_id=source_id,
+                            image_url=cand_url,
+                            page_url=cand_page_url,
+                            deity_id=target_deity_id,
+                            rel_path="",
+                            raw_sha256=compute_sha256(raw_bytes),
+                            refined_sha256="",
+                            dhash="",
+                            status="skipped_non_deity_person",
+                        )
+                    return False
+
                 res = _process_and_save_image(
                     raw_bytes=raw_bytes,
                     folder_name=target_folder,
@@ -1876,6 +2055,22 @@ async def _run_free_sources_download_job_inner(
                                 refined_sha256="",
                                 dhash="",
                                 status="skipped_watermark_text",
+                            )
+                    elif res == "non_deity_person":
+                        _active_job.skipped_offtopic += 1
+                        if cand_url:
+                            seen_urls.add(cand_url)
+                            await asyncio.to_thread(
+                                _record_downloaded_asset,
+                                source_id=source_id,
+                                image_url=cand_url,
+                                page_url=cand_page_url,
+                                deity_id=target_deity_id,
+                                rel_path="",
+                                raw_sha256=compute_sha256(raw_bytes),
+                                refined_sha256="",
+                                dhash="",
+                                status="skipped_non_deity_person",
                             )
                     elif res in ("blurry", "small"):
                         _active_job.skipped_blurry += 1
@@ -2017,18 +2212,19 @@ async def _run_free_sources_download_job_inner(
                         page_num = int(cur_state.get("page", 1))
                         q_idx = int(cur_state.get("q_idx", 0)) % len(q_list)
                         active_query = q_list[q_idx]
-                        search_url = build_source_search_url(source_id, active_query, un_slug, page_num=page_num)
+                        scoped_query = f"{active_query}{DEITY_NEGATIVE_QUERY_SUFFIX}"
+                        search_url = build_source_search_url(source_id, scoped_query, un_slug, page_num=page_num)
                         if page is not None:
                             _active_job.log(
-                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] Playwright search box -> '{active_query}' (p.{page_num})"
+                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] Playwright search box -> '{scoped_query}' (p.{page_num})"
                             )
                             if source_id == "google_images":
                                 candidates, was_blocked = await _extract_candidates_google_images(
-                                    page, deity_id, search_url, max_items=14, query=active_query
+                                    page, deity_id, search_url, max_items=14, query=scoped_query
                                 )
                             else:
                                 candidates, was_blocked = await _extract_candidates_bing_images(
-                                    page, deity_id, search_url, max_items=24, query=active_query
+                                    page, deity_id, search_url, max_items=24, query=scoped_query
                                 )
                             if was_blocked:
                                 blocked_set.add(source_id)
@@ -2039,10 +2235,10 @@ async def _run_free_sources_download_job_inner(
                                 continue
                         elif source_id in ("bing_images", "google_images"):
                             _active_job.log(
-                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] HTTP Query '{active_query}' (p.{page_num})"
+                                f"[{FREE_SOURCE_CATALOG[source_id]['label']}] HTTP Query '{scoped_query}' (p.{page_num})"
                             )
                             candidates = await _extract_candidates_bing_http(
-                                http_client, active_query, max_items=24, page_num=page_num
+                                http_client, scoped_query, max_items=24, page_num=page_num
                             )
 
                         if source_id == "bing_images" and page_num < 3 and candidates:

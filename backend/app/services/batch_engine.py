@@ -610,18 +610,24 @@ async def _generate_single_unique_item(
 
         assert dedupe is not None
 
-        # STRICT ZERO-TEXT / ZERO-WATERMARK + ZERO-DUPLICATE REJECTION
+        # STRICT ZERO-TEXT / ZERO-WATERMARK + ANTI-HUMAN-PORTRAIT + ZERO-DUPLICATE REJECTION
         wm_clean = True
+        deity_vis_ok = True
         if not use_fast_offline:
+            from app.services.deity_visual_guard import detect_non_deity_human_portrait
             from app.services.watermark_guard import detect_image_text_or_watermark
 
             wm_clean, wm_reason, _ = detect_image_text_or_watermark(out_path)
             if not wm_clean:
                 logger.info("Batch guard rejected watermarked/text image for %s (%s): %s", deity.id, out_path.name, wm_reason)
+            deity_vis_ok, vis_reason, _ = detect_non_deity_human_portrait(out_path, deity_id=deity.id)
+            if not deity_vis_ok:
+                logger.warning("Batch guard rejected suspected non-deity portrait for %s (%s): %s", deity.id, out_path.name, vis_reason)
 
         visual_ok = (
             quality.passed
             and wm_clean
+            and deity_vis_ok
             and not dedupe.already_posted
             and not in_batch_dup
             and (use_fast_offline or dedupe.min_visual_distance > 10)
@@ -1011,6 +1017,13 @@ async def regenerate_review_item(db: Session, generation_id: int) -> Generation:
     if not wm_final_ok:
         out_path.unlink(missing_ok=True)
         raise ValueError(f"Regenerated image rejected by Zero-Text/Watermark guard ({wm_final_reason}). Click Recreate again.")
+
+    from app.services.deity_visual_guard import detect_non_deity_human_portrait
+
+    vis_final_ok, vis_final_reason, _ = detect_non_deity_human_portrait(out_path, deity_id=deity.id)
+    if not vis_final_ok:
+        out_path.unlink(missing_ok=True)
+        raise ValueError(f"Regenerated image rejected by Authentic Deity Visual Guard ({vis_final_reason}). Click Recreate again.")
 
     recent_tag_rows = (
         db.query(ContentLedger.hashtags_json)

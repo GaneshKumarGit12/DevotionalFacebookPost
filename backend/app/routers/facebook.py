@@ -24,7 +24,7 @@ from app.schemas import (
 from app.services.caption import generate_caption_and_hashtags
 from app.services.crypto import decrypt_secret, encrypt_secret
 from app.services.dedupe import is_image_already_posted, validate_image_quality
-from app.services.facebook import publish_generation_to_facebook
+from app.services.facebook import delete_published_facebook_post, publish_generation_to_facebook
 from app.services.facebook_browser import is_session_dir_ready, launch_edge_for_manual_login
 from app.services.image_post import postprocess_image
 from app.services.image_providers import CuratedFallbackProvider, CuratedLibraryProvider, generate_with_fallback
@@ -320,6 +320,18 @@ def cancel_scheduled_post(post_id: int, db: Session = Depends(get_db)):
         led.status = "cancelled"
     db.commit()
     return {"cancelled": True}
+
+
+@router.delete("/posts/{post_id}")
+async def delete_facebook_post(post_id: int, db: Session = Depends(get_db)):
+    """Deletes an incorrect published post from Facebook via Graph API and permanently blacklists its image."""
+    post = db.get(Post, post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    try:
+        return await delete_published_facebook_post(db, post_record=post)
+    except Exception as err:
+        raise HTTPException(status_code=502, detail=str(err)) from err
 
 
 @router.post("/auto-plan", response_model=list[PostOut])

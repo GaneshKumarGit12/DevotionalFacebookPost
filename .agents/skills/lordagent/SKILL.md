@@ -82,12 +82,18 @@ Always preserve the clean, serene devotional aesthetic:
 
 ## 4. Business, Respectful Content & Facebook Publishing Rules
 
-1. **Strict Zero AI-Generated Deity Images Policy**:
+1. **Strict Zero AI-Generated Deity Images & Zero Human-Portrait Policy**:
    - **NEVER** use AI image generation (Pollinations, Hugging Face, Stable Horde, Local SD, Midjourney, DALL-E, etc.) for any Hindu deity content. AI deity images appear unnatural, distorted, or disrespectful.
-   - Source **only real, authentic, high-quality Hindu deity images** via Playwright automated image search:
-     - **Google Images**: Open Google Images via Playwright and search for `"Hindu Deities"` (plus per-deity authentic queries as needed), honestly skipping any CAPTCHA/bot gate without bypassing.
-     - **Bing Images**: Open Bing Images via Playwright, automatically enter `"Hindu Deities 4K"` into the Bing Images search box (plus per-deity 4K queries as needed), and collect clean high-resolution deity images.
-   - Enforce strict 4-layer deduplication (SHA-256 + perceptual dHash/mirror-dHash/aHash + `posted_images` + `content_ledger` + `downloaded_assets`) across all previously posted Facebook content, reject AI-art domains/titles and watermarks/text overlays, and verify 100% Facebook policy compliance.
+   - **NEVER** select or publish photos of ordinary people, politicians, celebrities, actors, models, influencers, devotees, or non-deity portraits (e.g., human names matching deity names like "Venkateswara Rao" or "Dr. Balaji").
+   - Source **only real, authentic, high-quality Hindu Lord/Goddess images** via Playwright automated image search:
+     - **Google Images**: Open Google Images via Playwright and search for `"Hindu Deities"` (plus deity-specific sacred queries with negative exclusions `-politician -actor -mla -mp -person -portrait -news -biography`), honestly skipping any CAPTCHA/bot gate without bypassing.
+     - **Bing Images**: Open Bing Images via Playwright, automatically enter `"Hindu Deities 4K"` into the Bing Images search box (plus deity-specific sacred 4K queries with negative exclusions), and collect clean high-resolution deity images.
+   - Every candidate MUST pass **all 5 automated gates** before download and before Facebook publishing:
+     1. Exact deity match **AND** explicit sacred devotional/temple/idol/painting context (`DEVOTIONAL_CONTEXT_PATTERN`) + blocked human/politician/celebrity/surname/news/social domains.
+     2. Zero-Text & Zero-Watermark Guard (`watermark_guard.py`) — rejects watermarks, logos, branding, quotes, banners, and promotional overlays.
+     3. Authentic Deity Visual Guard (`deity_visual_guard.py`) — rejects ordinary human headshots/studio portraits visually AND via optional Gemini Vision verification before download, auto-approval, and Facebook posting.
+     4. Strict 4-layer deduplication & permanent blacklist (`posted_images` + `content_ledger` + `downloaded_assets`) so previously posted or rejected images are never reused.
+     5. Full Facebook policy & community standards compliance (`compliance.py`).
 2. **Respectful Devotional Guardrails**:
    - Never remove or weaken `DISALLOWED_PATTERNS` or `NEGATIVE_PROMPT` in `backend/app/services/prompt_builder.py`.
    - Keep captions warm, authentic, timeless (no Day/Date/Time), and respectful — never make guaranteed miracle claims.

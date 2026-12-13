@@ -217,6 +217,7 @@ def validate_auto_approval(
     from pathlib import Path
     from PIL import Image as PilImage
     from app.services.dedupe import is_repeated_tile_collage
+    from app.services.deity_visual_guard import detect_non_deity_human_portrait
     from app.services.image_post import compute_sharpness_score, is_color_devotional_image
     from app.services.watermark_guard import detect_image_text_or_watermark
 
@@ -224,6 +225,7 @@ def validate_auto_approval(
     no_watermark = True
     no_text_overlay = True
     no_logo_or_branding = True
+    not_human_portrait = True
     sharp_high_res = False
     good_visual_appeal = False
     img_w, img_h = 0, 0
@@ -255,6 +257,10 @@ def validate_auto_approval(
                 if no_watermark and no_text_overlay and no_logo_or_branding:
                     no_watermark = False
 
+            deity_vis_ok, _vis_rsn, _ = detect_non_deity_human_portrait(p)
+            if not deity_vis_ok:
+                not_human_portrait = False
+
     comp = validate_facebook_compliance(
         caption=caption,
         hashtags=hashtags,
@@ -267,6 +273,7 @@ def validate_auto_approval(
 
     is_real_deity_art = (
         (not is_ai_generated_provider(provider))
+        and not_human_portrait
         and ((provider != "devotional_studio_art") or skip_ocr_for_offline_test)
     )
     checks = {
@@ -277,7 +284,7 @@ def validate_auto_approval(
         "not_previously_posted": not already_posted,
         "matches_hindu_devotional_standards": comp.cultural_authentic and allow_auto_schedule and is_real_deity_art,
         "suitable_for_facebook_policies": comp.compliant and comp.score >= 85,
-        "respectful_deity_representation": comp.cultural_authentic and comp.devotional_relevant and not is_ai_generated_provider(provider),
+        "respectful_deity_representation": comp.cultural_authentic and comp.devotional_relevant and not is_ai_generated_provider(provider) and not_human_portrait,
         "good_visual_appeal": good_visual_appeal,
         "unique_vs_recent": not is_duplicate_recent,
     }

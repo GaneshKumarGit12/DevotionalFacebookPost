@@ -166,6 +166,80 @@ async def publish_via_graph_api(
             }
 
 
+async def delete_via_graph_api(
+    *,
+    fb_post_id: str,
+    access_token: str,
+) -> dict[str, str | bool]:
+    """Deletes an already-published Facebook post via Meta Graph API."""
+    if not access_token:
+        raise RuntimeError("Facebook Page Access Token is missing for Graph API deletion.")
+    clean_id = (fb_post_id or "").strip()
+    if not clean_id:
+        raise ValueError("Missing fb_post_id to delete.")
+
+    version = settings.fb_graph_version or "v21.0"
+    candidates = [clean_id]
+    if "_" in clean_id:
+        # Also prepare the standalone object/photo ID fallback if needed
+        candidates.append(clean_id.split("_", 1)[1])
+
+    last_err = ""
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for obj_id in candidates:
+            url = f"https://graph.facebook.com/{version}/{obj_id}"
+            resp = await client.delete(url, params={"access_token": access_token})
+            if resp.status_code < 400:
+                body = resp.json() if resp.text else {"success": True}
+                return {
+                    "deleted_on_facebook": bool(body.get("success", True)),
+                    "fb_post_id": obj_id,
+                    "detail": "Deleted from Facebook Page via Meta Graph API.",
+                }
+            # Facebook returns code 100 / subcode 33 when already deleted
+            if resp.status_code == 400 and ("does not exist" in resp.text.lower() or "unsupported delete request" in resp.text.lower()):
+                last_err = resp.text[:300]
+                continue
+            last_err = f"Facebook Graph API delete error ({resp.status_code}): {resp.text[:300]}"
+    raise RuntimeError(last_err or f"Could not delete Facebook post {clean_id}")
+
+
+async def delete_published_facebook_post(
+    db: Session,
+    *,
+    post_record: Post,
+) -> dict[str, str | bool | int]:
+    """
+    Removes an incorrect published Facebook post via Graph API, marks the DB post as
+    `deleted` and generation as `rejected`, while keeping the image permanently
+    blacklisted in `posted_images` & `content_ledger` so it can never be reused.
+    """
+    fb_page = db.get(FbPage, post_record.fb_page_id) if post_record.fb_page_id else None
+    fb_deleted = False
+    detail = "Marked deleted locally (no Graph API post ID)."
+
+    if fb_page and fb_page.method == "graph_api" and post_record.fb_post_id:
+        token = decrypt_secret(fb_page.access_token_enc)
+        res = await delete_via_graph_api(fb_post_id=post_record.fb_post_id, access_token=token)
+        fb_deleted = bool(res.get("deleted_on_facebook", False))
+        detail = str(res.get("detail") or "Deleted via Meta Graph API.")
+
+    post_record.status = "deleted"
+    post_record.error = "Removed incorrect/unsuitable post (image permanently blacklisted)."
+    if post_record.generation:
+        post_record.generation.status = "deleted"
+        post_record.generation.approval_status = "rejected"
+        post_record.generation.compliance_notes = "Removed from Facebook — non-deity/unsuitable image permanently blacklisted."
+    db.commit()
+    return {
+        "post_id": post_record.id,
+        "fb_post_id": post_record.fb_post_id or "",
+        "deleted_on_facebook": fb_deleted,
+        "status": post_record.status,
+        "detail": detail,
+    }
+
+
 async def publish_generation_to_facebook(
     db: Session,
     generation: Generation,
@@ -192,6 +266,10 @@ async def publish_generation_to_facebook(
     if pre_quality is not None and not pre_quality.passed:
         raise ValueError("Image failed quality/single-image validation before Facebook upload: " + "; ".join(pre_quality.issues))
     if image_path.exists():
+        from app.services.deity_visual_guard import (
+            detect_non_deity_human_portrait,
+            verify_deity_with_vision_llm,
+        )
         from app.services.watermark_guard import detect_image_text_or_watermark
 
         wm_ok, wm_reason, _ = detect_image_text_or_watermark(image_path)
@@ -202,6 +280,23 @@ async def publish_generation_to_facebook(
                 generation.approval_status = "rejected"
                 db.commit()
             raise ValueError(f"Watermarked or text-containing image blocked from posting to Facebook: {wm_reason}")
+
+        # STRICT PRE-PUBLISH AUTHENTIC DEITY GUARD: never post a human portrait/celebrity/non-deity image!
+        deity_vis_ok, deity_vis_reason, _ = detect_non_deity_human_portrait(image_path, deity_id=generation.deity_id)
+        if deity_vis_ok:
+            deity_name = generation.deity.name if generation.deity else generation.deity_id
+            deity_vis_ok, deity_vis_reason = await verify_deity_with_vision_llm(
+                image_path,
+                deity_name=deity_name,
+                deity_id=generation.deity_id,
+            )
+        if not deity_vis_ok:
+            if post_record is not None:
+                post_record.status = "cancelled"
+                post_record.error = f"Blocked non-deity/human portrait Facebook post: {deity_vis_reason}"
+                generation.approval_status = "rejected"
+                db.commit()
+            raise ValueError(f"Non-deity or human portrait image blocked from posting to Facebook: {deity_vis_reason}")
     already_posted, dup_reason = is_image_already_posted(
         db,
         sha256=pre_quality.sha256 if pre_quality else (ledger_row.image_sha256 if ledger_row else ""),
